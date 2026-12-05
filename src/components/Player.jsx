@@ -957,7 +957,9 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
         } else {
           setCompatProgress(null);
           if (res?.code === 'MEDIA_TOO_LARGE') showToast(res.error);
-          if (autoCompat && !res?.cancelled && reconnectOnce()) return;
+          // Use the ref: this callback does not depend on the current episode, so a captured
+          // reconnectOnce could reconnect the previous episode after switching.
+          if (autoCompat && !res?.cancelled && reconnectOnceRef.current()) return;
           const message = (res && res.error) || '转码失败';
           if (!res?.cancelled && onlineSourceRef.current === `${activeSeriesId}:${vidIndex}`) {
             await recoverOnlineFailure(ep, message);

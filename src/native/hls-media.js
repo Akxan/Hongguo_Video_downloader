@@ -10,8 +10,10 @@ const diskJobs = new Set();
 const DISK_RESERVE = 512 * 1024 * 1024;
 
 async function requestHls(url, { signal, headers, useProxy = true }) {
+  // axios only accepts `false` or a proxy object: `proxy: true` sends the request to an
+  // "undefined" host. Omit the key to use the environment proxy like every other request.
   return axios({ url, method:'GET', responseType:'stream', timeout:30000,
-    ...webMediaRequestOptions(url), proxy: useProxy, signal, headers });
+    ...webMediaRequestOptions(url), ...(useProxy ? {} : { proxy: false }), signal, headers });
 }
 
 // The bundled FFmpeg has no HTTP transport: stage guarded HLS resources on disk and allow local protocols only.
@@ -167,4 +169,4 @@ async function remuxHls({ url, output, ffmpeg, signal, cancelToken, request = re
     finally { diskJobs.delete(diskJob); }
   }
 }
-module.exports = { remuxHls };
+module.exports = { remuxHls, requestHls };

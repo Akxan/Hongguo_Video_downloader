@@ -1498,6 +1498,28 @@ async function crashedTemporary(overrides = {}) {
     const result = [await h.handlers['get-proxy-status']({}), await h.handlers['test-proxy']({}, settings)];
     assert.ok(!JSON.stringify(result).includes('secret-fixture')); assert.ok(!JSON.stringify(result).includes('test-user'));
   });
+  await check('series deletion reports finished files kept because they are playing', async () => {
+    const h = load(); h.set('seriesRegistry', series());
+    const dir = h.context.seriesDownloadDir(h.dir, 'S', 'Short'); fs.mkdirSync(dir, { recursive: true });
+    const one = task('one', dir, 'completed', 'Short 001.mp4'); file(one.savePath);
+    h.set('downloadTasks', [one]);
+    h.run(`localFileReaders.set(${JSON.stringify(one.savePath)}, 1)`);
+    const result = await h.handlers['delete-series-files']({}, 'S');
+    assert.equal(result.success, false, 'a skipped playing file must not be reported as a clean success');
+    assert.match(result.warning || '', /正在播放或投屏/);
+    assert.equal(fs.existsSync(one.savePath), true);
+    assert.equal(h.run('downloadTasks.length'), 1);
+  });
+  await check('purging empty series keeps series whose download disk is offline', async () => {
+    const h = load({});
+    const offline = path.join(h.dir, 'unmounted-volume', 'Short');
+    h.set('seriesRegistry', [...series(), { series_id: 'NEVER', series_title: 'Never downloaded', episodes: [{ vid_index: 1 }] }]);
+    h.set('downloadTasks', [task('one', offline, 'completed', 'Short 001.mp4')]);
+    assert.equal((await h.handlers['purge-empty-series']({})).count, 1, 'only the never-downloaded series is empty');
+    const registry = h.run('seriesRegistry');
+    assert.equal(registry.find(row => row.series_id === 'S').dismissed, undefined, 'an unreachable disk must not hide the series');
+    assert.equal(registry.find(row => row.series_id === 'NEVER').dismissed, true);
+  });
   await check('failed queue persistence returns failure and leaves no ghost submission', async () => {
     const h = load({}, { './src/store': { getSettings: () => ({ root }), saveTasks() { throw new Error('simulated disk full'); } } });
     const result = await h.handlers['hongguo-download-batch']({}, { seriesId: 'S', seriesTitle: 'Short', episodes: series()[0].episodes });

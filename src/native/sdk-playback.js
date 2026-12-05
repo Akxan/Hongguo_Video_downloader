@@ -110,8 +110,10 @@ function parseBatchPayload(raw, requested) {
 function killChildSafely(child) {
     if (!child || child.killed) return;
     try { child.kill('SIGTERM'); } catch {}
+    // child.killed turns true as soon as SIGTERM is delivered, so it cannot tell whether
+    // the helper actually exited; only exitCode/signalCode do.
     const force = setTimeout(() => {
-        try { if (!child.killed && child.exitCode === null) child.kill('SIGKILL'); } catch {}
+        try { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); } catch {}
     }, 2000);
     force.unref?.();
     child.once?.('close', () => clearTimeout(force));

@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # Sign a built macOS app bundle bottom-up with a Developer ID identity.
 # `codesign --deep` alone leaves binaries under Contents/Resources (ffmpeg,
 # librempeg, the SDK playback helper) ad-hoc signed, which Apple's notary

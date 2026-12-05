@@ -1389,5 +1389,6 @@
   "上移": "Move up",
   "下移": "Move down",
   "取源顺序保存失败": "Could not save source priority",
-  "取源优先级已保存，下次播放或下载立即使用。": "Source priority saved. It takes effect for the next playback or download."
+  "取源优先级已保存，下次播放或下载立即使用。": "Source priority saved. It takes effect for the next playback or download.",
+  "任务已完成，无需停止": "The task has already finished"
 }

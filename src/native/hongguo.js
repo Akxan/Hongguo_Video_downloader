@@ -1091,9 +1091,16 @@ async function fetchPlayUrlFresh(vid, sid, skipWeb = false, signal, quality = 'a
           sources.push({ source: 'web', code: 'QUALITY_UNAVAILABLE', message: `未选择允许降级到官网公开片源（${quality}）` });
           continue;
         }
-        const web = await fetchPlayUrlFromWeb(vid, sid, error => sources.push(sourceFailure('web', error)), attemptSignal);
-        throwIfAborted(signal);
-        if (web?.url) return web;
+        // Like the other providers, a spent web budget is a recorded failure, not the end of the chain.
+        try {
+          const web = await fetchPlayUrlFromWeb(vid, sid, error => sources.push(sourceFailure('web', error)), attemptSignal);
+          throwIfAborted(signal);
+          if (web?.url) return web;
+        } catch (error) {
+          throwIfAborted(signal);
+          if (error.code === 'ERR_CANCELED' && !attemptSignal.aborted) throw error;
+          sources.push(sourceFailure('web', attemptSignal.aborted ? abortError(attemptSignal) : error));
+        }
       } else if (provider === 'openhongguo') {
         try {
           const result = await require('./openhongguo-source').fetchPlayUrlSingle(String(vid), {

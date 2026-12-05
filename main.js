@@ -1,6 +1,6 @@
 // Hongguo Drama 8.6 official release: desktop runtime; server entry is server/index.cjs.
 /**
- * main.js - 红果短剧 6.2 下载器（独立版）主进程
+ * main.js - 红果短剧桌面版主进程（版本号见 package.json）
  *
  * 功能：
  *   1. 红果短剧解析（分享链接 / series_id -> 全剧集列表）
@@ -80,9 +80,11 @@ const { fetchEpisodeComments } = require('./src/native/episode-comments');
 const { fetchDanmaku, setDeviceIdentityFile } = require('./src/native/danmaku');
 const { exportSeriesText } = require('./src/native/text-export');
 const { prepareNasExport, inspectNasEpisode, copyNasEpisode, nasEpisodeFilename, checkNasDirectory, nasDirectoryIdentityCurrent } = require('./src/native/nas-export');
-const mediaAccess = require('./src/native/media-access').createMediaAccess(process.env.VITE_DEV_SERVER_URL);
+// Only unpackaged development runs may load (and trust IPC from) a dev server named by the environment.
+const DEV_SERVER_URL = app.isPackaged ? undefined : process.env.VITE_DEV_SERVER_URL;
+const mediaAccess = require('./src/native/media-access').createMediaAccess(DEV_SERVER_URL);
 const rendererSecurity = require('./src/native/renderer-security').createRendererSecurity(
-  path.join(__dirname, 'dist-react', 'index.html'), process.env.VITE_DEV_SERVER_URL);
+  path.join(__dirname, 'dist-react', 'index.html'), DEV_SERVER_URL);
 const attachFloatingPlayerWindow = require('./src/native/floating-player-window');
 const APP_VERSION = app.getVersion() || '1.0.0';
 
@@ -378,10 +380,13 @@ function renderName(format, seriesTitle, vidIndex, epTitle) {
     '集数': 'vid_index',
     '标题': 'ep_title',
   };
-  const zhRe = /剧名|集数|标题/g;
+  // Single pass: substituting Chinese names first turned "剧名_集数" into the unknown token
+  // "series_title_vid_index", and substituted values must never be rescanned for variables.
   let name = fmt
-    .replace(zhRe, (w) => zhMap[w] || w)
-    .replace(/([A-Za-z]+(?:_[A-Za-z]+)*)/g, (tok) => (vars[tok] !== undefined ? (vars[tok] || '') : tok));
+    .replace(/剧名|集数|标题|[A-Za-z]+(?:_[A-Za-z]+)*/g, (tok) => {
+      const key = zhMap[tok] || tok;
+      return vars[key] !== undefined ? vars[key] : tok;
+    });
   name = name.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').replace(/\s+/g, ' ').trim();
   return name || null;
 }
@@ -404,7 +409,10 @@ function loadDownloadTasks() {
     if (task.status !== 'completed' || !task.savePath) continue;
     try {
       if (!task.fileIdentity) {
-        if (!legacyFileMatches(task, task.savePath)) continue;
+        // Older rescans stored no identity; adopt the registered file only if its directory is unchanged.
+        const rescanned = task.batchId === 'rescanned' && task.directoryIdentity;
+        if (!rescanned && !legacyFileMatches(task, task.savePath)) continue;
+        if (rescanned) validateDirectoryIdentity(task.directoryIdentity, task.savePath);
         task.fileIdentity = readFileIdentity(task.savePath);
         migrated = true;
       } else if (!task.fileIdentity.contentHash) {
@@ -2021,7 +2029,11 @@ ipcMain.handle('purge-empty-series', async () => {
     const hasDiskFile = [...files.episodePaths, ...files.mergedPaths].some(file => {
       try { return fs.statSync(file).size > 1024 * 100; } catch (_) { return false; }
     });
-    if (!hasDiskFile && !files.scanFailed) {
+    // An offline download disk or NAS resolves no directory at all; completed downloads then
+    // mean "unknown", not "empty", so keep the series instead of hiding it.
+    const unreachable = !files.dir && downloadTasks.some(task => task.status === 'completed' && task.savePath
+      && String(task.hongguoInfo?.series_id) === String(s.series_id));
+    if (!hasDiskFile && !files.scanFailed && !unreachable) {
       s.dismissed = true;
       removed++;
     }
@@ -2058,6 +2070,11 @@ function rescanDownloadsFromDisk() {
       const ep = (s.episodes || []).find((e) => Number(e.vid_index) === f.vid_index);
       let size = 0;
       try { size = fs.statSync(f.path).size; } catch (_) {}
+      // Record the identity now: without fileIdentity/endTime the completion check can never
+      // match, so a rescanned episode would stay hidden as "missing" forever.
+      let fileIdentity;
+      try { fileIdentity = readFileIdentity(f.path); } catch (_) { continue; }
+      const registeredAt = Date.now();
       downloadTasks.unshift({
         id: 'rescanned_' + randomUUID(),
         batchId: 'rescanned',
@@ -2072,7 +2089,9 @@ function rescanDownloadsFromDisk() {
         progress: 100,
         receivedBytes: size,
         totalBytes: size,
-        startTime: Date.now(),
+        startTime: registeredAt,
+        endTime: registeredAt,
+        fileIdentity,
         videoInfo: {
           author: s.series_title,
           title: `《${s.series_title}》第${String(f.vid_index).padStart(3, '0')}集`,
@@ -2818,6 +2837,8 @@ function getSeriesView(seriesId) {
 }
 
 async function seriesEpisodesData(seriesId, { withUrls = true } = {}) {
+  // Capture the revision before the asynchronous scan so an invalidation during it is detected.
+  const revision = seriesProgressRevision;
   const view = await getSeriesView(seriesId);
   const { entry, seriesTitle, baseEpisodes, scan } = view;
   const tasks = downloadTasks.filter(task => task.hongguoInfo && String(task.hongguoInfo.series_id) === seriesId);
@@ -2898,7 +2919,6 @@ async function seriesEpisodesData(seriesId, { withUrls = true } = {}) {
     web_accessible_episodes: entry?.web_accessible_episodes ?? null,
     total: episodes.length, completedCount, episodes,
   };
-  const revision = seriesProgressRevision;
   if (revision === seriesProgressRevision) {
     seriesProgressCache.set(seriesId, { at: Date.now(), completed: completedCount, total: episodes.length });
   }
@@ -4726,6 +4746,11 @@ const historyService = createHistoryService({
   send: (...args) => sendToRenderer(...args),
   safeErrorText,
   onNotificationClick: () => {
+    // Match app activation: otherwise the window reappears still muted (boss key) or as an
+    // empty main window while the page lives in the mini-window panel (stealth mode).
+    if (bossKey.hidden) bossKey.restore();
+    stealth.setEnabled(false);
+    syncMainWindowScale();
     if (!mainWindow || mainWindow.isDestroyed()) createWindow();
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
@@ -5089,8 +5114,13 @@ async function deleteSeriesFiles(seriesId, options) {
       const baseFile = file.replace(/\.enc\.tmp(?:\.decoded)?$/, '');
       return episodeFileFamilyExists(baseFile) && !ownsRecordedMediaFile(baseFile);
     });
+    let inUse = 0;
     for (const file of deletablePaths) {
-      if (isFileInUse(file)) continue;
+      if (isFileInUse(file)) {
+        // Active downloads are expected to survive; report only finished files held by playback or casting.
+        if (castFileRefs.has(file) || localFileReaders.has(file)) inUse++;
+        continue;
+      }
       try { checkCurrent(); }
       catch (error) { return { success:false, count, freed, failed, error:error.message }; }
       try {
@@ -5103,7 +5133,8 @@ async function deleteSeriesFiles(seriesId, options) {
     try { checkCurrent(); if (dir && fs.existsSync(dir) && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir); } catch (_) {}
     try { removeFinishedRecords(sid, cancelledRetries); }
     catch (error) { return { success: false, count, freed, failed, error: `文件清理已执行；任务记录保存失败，原记录已保留：${error.message}${cancelledRetries ? '；自动重试取消状态未保存' : ''}` }; }
-    const warning = [temporary.warning, fileWarning, unowned.length ? '部分文件缺少可验证的下载身份，已保留文件和任务记录' : '']
+    const warning = [temporary.warning, fileWarning, unowned.length ? '部分文件缺少可验证的下载身份，已保留文件和任务记录' : '',
+      inUse ? `${inUse} 个文件正在播放或投屏，已保留文件和任务记录` : '']
       .filter(Boolean).join('；') || undefined;
     return { success: failed === 0 && !warning, count, freed, failed, warning,
       error: warning || (failed ? '部分文件删除失败，对应记录已保留' : undefined) };
@@ -5291,6 +5322,8 @@ ipcMain.handle('delete-all-downloaded', async () => {
 ipcMain.handle('stop-download', async (event, taskId) => {
   const task = downloadTasks.find((t) => t.id === taskId);
   if (!task) return { success: false, error: '任务不存在' };
+  // A stop click that races completion must not demote a finished file to "stopped".
+  if (task.status === 'completed') return { success: false, error: '任务已完成，无需停止' };
 
   const snapshot = snapshotQueueTasks([task]);
   task.cancelled = true;
@@ -5750,7 +5783,7 @@ function createWindow() {
   });
 
   // 开发模式加载 vite dev server，生产模式加载打包产物
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  const devUrl = DEV_SERVER_URL;
   const page = process.platform === 'darwin' ? mainWindow.webContents : mainWindow;
   if (devUrl) {
     page.loadURL(devUrl);

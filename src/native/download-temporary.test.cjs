@@ -329,6 +329,8 @@ test('cancellation after marker removal preserves a recoverable directory', asyn
     assert.equal(first.directoryVerified, true);
     assert.equal(fs.existsSync(marker), true);
   } finally { promises.unlink = unlink; }
+  // Release the live reservation explicitly; newer Node versions fail on GC-closed FileHandles.
+  await temporary.close();
   assert.equal((await cleanupDownloadTemporary(temporary.record, owner)).missing, true);
 });
 
@@ -388,6 +390,7 @@ test('stable directories can be cleaned when opening a directory is unsupported'
 test('legacy v1 receipts still require exact positive directory identities', async t => {
   const { root, owner } = fixture(t);
   const temporary = await createDownloadTemporary(root, { owner });
+  t.after(() => temporary.close());
   const restored = JSON.parse(JSON.stringify(temporary.record));
   restored.version = 1;
   fs.unlinkSync(path.join(restored.directory, '.hongguo-owner'));

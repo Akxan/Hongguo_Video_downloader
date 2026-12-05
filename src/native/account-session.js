@@ -14,7 +14,8 @@ const WEB_QUERY = {
 function safeMessage(error, fallback = '账号操作失败，请稍后重试') {
   return String(error?.message || fallback)
     .replace(/https?:\/\/\S+/gi, '[地址]')
-    .replace(/(?:sessionid_ss|sessionid|sid_tt|sid_guard|uid_tt_ss|uid_tt|odin_tt|passport_csrf_token)=[^;\s]+/gi, '$1=[已隐藏]')
+    // Capture the cookie name: with a non-capturing group "$1" was emitted literally.
+    .replace(/(sessionid_ss|sessionid|sid_tt|sid_guard|uid_tt_ss|uid_tt|odin_tt|passport_csrf_token)=[^;\s]+/gi, '$1=[已隐藏]')
     .replace(/(?:cookie|authorization)\s*:\s*[^\r\n]+/gi, '[已隐藏]')
     .slice(0, 160);
 }

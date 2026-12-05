@@ -480,6 +480,9 @@ async function requestJson(url, options, deadline, signal) {
         ? options.preserveLargeIntegerFields : null;
     const requestOptions = { ...options };
     delete requestOptions.preserveLargeIntegerFields;
+    // Honour a caller's larger cap (long episode lists ask for 8 MiB); default 2 MiB, never above 8 MiB.
+    const maxContentLength = Math.min(Number(requestOptions.maxContentLength) || 2 * 1024 * 1024, 8 * 1024 * 1024);
+    delete requestOptions.maxContentLength;
     for (let redirects = 0; redirects < 4; redirects++) {
         throwIfAborted(signal);
         url = checkedUrl(url, ['fqnovel.com', 'snssdk.com']);
@@ -490,7 +493,7 @@ async function requestJson(url, options, deadline, signal) {
             response = await axios({
                 ...requestOptions, url, timeout, signal, maxRedirects: 0,
                 responseType: 'text', transformResponse: [(data) => data],
-                maxContentLength: 2 * 1024 * 1024, maxBodyLength: 1024 * 1024,
+                maxContentLength, maxBodyLength: 1024 * 1024,
                 validateStatus: () => true,
             });
         } catch (error) {

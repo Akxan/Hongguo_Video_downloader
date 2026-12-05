@@ -676,9 +676,37 @@ const checks = [
       sourceOrder.setSourceOrder(['openhongguo', 'sdk', 'app', 'web']);
     }
   }],
+  ['A spent web budget is recorded and later providers are still tried', async () => {
+    const realSignal = require('../src/native/request-signal');
+    const calls = [];
+    const native = load('hongguo.js', {
+      // Shrink only the 8s web budget so the test does not wait for it.
+      './request-signal': { ...realSignal, boundedSignal: (parent, timeout) => realSignal.boundedSignal(parent, timeout === 8000 ? 20 : timeout) },
+      axios: {
+        get: (_url, config) => new Promise((_resolve, reject) => {
+          calls.push('web');
+          const cancel = () => reject(Object.assign(new Error('canceled'), { code: 'ERR_CANCELED' }));
+          if (config?.signal?.aborted) cancel(); else config?.signal?.addEventListener('abort', cancel, { once: true });
+        }),
+        post: async () => ({ status: 200, headers: {}, data: Buffer.alloc(0) }),
+      },
+      './app-source': { fetchAppPlayUrl: async () => { calls.push('app'); return { url: media('app'), source: 'app' }; } },
+    });
+    // Budget timers are unref'd; keep the loop alive until the shrunken budget fires.
+    const keepAlive = setInterval(() => {}, 1000);
+    try {
+      await withSourceOrder(['web', 'app', 'sdk', 'openhongguo'], async () => {
+        const result = await native.fetchPlayUrlSingle('11', '1');
+        assert.equal(result.source, 'app', 'a timed-out web provider must not abort the remaining providers');
+        assert.deepEqual(calls, ['web', 'app']);
+      });
+    } finally { clearInterval(keepAlive); }
+  }],
 ];
 (async () => {
   let failed = 0;
+  // A check that never settles lets Node exit early; default to failure so that is not reported as success.
+  process.exitCode = 1;
   for (const [name, run] of checks) { try { await run(); console.log(`PASS ${name}`); } catch (error) { failed++; console.error(`FAIL ${name}: ${error.message}`); } }
   console.log(`${checks.length - failed}/${checks.length} source recovery checks passed`);
   process.exitCode = failed ? 1 : 0;

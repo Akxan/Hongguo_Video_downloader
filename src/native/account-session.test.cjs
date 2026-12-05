@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const {
-  createAccountService, secureSessionStore, parseQr, parseHistory, parseFavorites,
+  createAccountService, secureSessionStore, parseQr, parseHistory, parseFavorites, safeMessage,
 } = require('./account-session');
 const { preserveLargeJsonIntegers } = require('./app-source');
 
@@ -291,4 +291,12 @@ for (const action of ['cancelLogin', 'logout']) test(`${action} prevents a pendi
     entered();await gate;return webPayload({user_id_str:'42',name:'Fixture'});
   }});
   try {const qr=await service.startLogin();const pending=service.pollLogin(qr.loginId);await waiting;await service[action](qr.loginId);release();assert.equal((await pending).status,'cancelled');assert.equal((await service.status()).signedIn,false);assert.equal(fs.existsSync(filePath),false);}finally{release();fs.rmSync(root,{recursive:true,force:true});}
+});
+
+test('account errors hide cookie values but keep the cookie name readable', () => {
+  const text = safeMessage(new Error('rejected sessionid=abc123; sid_tt=def456 at https://example.invalid/x?token=1'));
+  assert.equal(text.includes('abc123') || text.includes('def456') || text.includes('token=1'), false);
+  assert.match(text, /sessionid=\[已隐藏\]/);
+  assert.match(text, /sid_tt=\[已隐藏\]/);
+  assert.equal(text.includes('$1'), false);
 });

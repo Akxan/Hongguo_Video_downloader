@@ -336,7 +336,8 @@ function DownloadManager({ onNavigate, active = true }) {
   };
   const retrySelected = async () => {
     if (selected.size === 0) return;
-    const res = await window.electronAPI.retryTasks(Array.from(selected));
+    // A rejected IPC call (e.g. while an update installs) must reach the toast, not go unhandled.
+    const res = await window.electronAPI.retryTasks(Array.from(selected)).catch(error => ({ success: false, error: error?.message }));
     setSelected(new Set());
     await refresh();
     if (res && res.success) {
@@ -447,7 +448,7 @@ function DownloadManager({ onNavigate, active = true }) {
   const retryAllFailed = async () => {
     const ids = scopedTasks.filter(needsManualRetry).map((t) => t.id);
     if (ids.length === 0) return;
-    const res = await window.electronAPI.retryTasks(ids);
+    const res = await window.electronAPI.retryTasks(ids).catch(error => ({ success: false, error: error?.message }));
     await refresh();
     if (res && res.success) {
       showToast(`已重新加入队列：${res.count} 项`);
@@ -601,7 +602,7 @@ function DownloadManager({ onNavigate, active = true }) {
         <button
           className="btn btn-outline"
           onClick={async () => {
-            const r = await window.electronAPI.rescanDownloads();
+            const r = await window.electronAPI.rescanDownloads().catch(() => null);
             await refresh();
             await loadSeriesList();
             showToast(r && r.success

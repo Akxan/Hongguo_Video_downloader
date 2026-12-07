@@ -73,9 +73,12 @@ jobs:
       - uses: actions/cache@v4
         id: media-cache
         with:
+          # Keep the GPL corresponding-source archives with the cached binaries so cache hits still ship them.
           path: |
             build/ffmpeg/darwin-${{ matrix.arch }}
             build/ffmpeg/LIBREMPEG-*
+            build/ffmpeg/.source-build-${{ matrix.arch }}/artifacts/*corresponding-source.tar.gz
+            build/ffmpeg/.librempeg-build-${{ matrix.arch }}/artifacts/*corresponding-source.tar.gz
           key: macos-${{ matrix.arch }}-media-${{ hashFiles('scripts/setup-ffmpeg-mac.js', 'scripts/build-ffmpeg-source-mac.sh', 'scripts/build-ffmpeg-source-mac-x64.sh', 'scripts/build-librempeg-source.sh', 'scripts/librempeg-videotoolbox-prototype.patch') }}
 
       - name: Build macOS ${{ matrix.arch }} FFmpeg and Librempeg

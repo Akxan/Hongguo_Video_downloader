@@ -1,0 +1,78 @@
+# Attach macOS Librempeg corresponding-source archives that a cache-hit macOS build did not regenerate.
+# The archives come from the macOS run that actually compiled the cached media, and are accepted only when
+# every media build input is byte-identical between that run's commit and the frozen release source.
+name: Attach macOS media corresponding source
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Draft release tag
+        type: string
+        required: true
+      frozen_sha:
+        description: Exact frozen source SHA of the draft release
+        type: string
+        required: true
+      producer_run_id:
+        description: Successful macOS run that compiled the cached media (cache miss)
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify media build inputs are unchanged since the producing run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.producer_run_id }}
+          FROZEN_SHA: ${{ inputs.frozen_sha }}
+        run: |
+          producer=$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json headSha,conclusion,workflowName \
+            --jq 'select(.conclusion == "success" and .workflowName == "macOS arm64 and x64 unsigned candidates") | .headSha')
+          test -n "$producer"
+          echo "producer=$producer frozen=$FROZEN_SHA"
+          git diff --exit-code "$producer" "$FROZEN_SHA" -- \
+            scripts/setup-ffmpeg-mac.js scripts/build-ffmpeg-source-mac.sh scripts/build-ffmpeg-source-mac-x64.sh \
+            scripts/build-librempeg-source.sh scripts/librempeg-videotoolbox-prototype.patch
+
+      - name: Download and stage the corresponding-source archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.producer_run_id }}
+        run: |
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name macos-arm64-candidate --dir producer/arm64
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name macos-x64-candidate --dir producer/x64
+          mkdir -p stage
+          cp producer/arm64/librempeg-*-arm64-corresponding-source.tar.gz producer/x64/librempeg-*-x64-corresponding-source.tar.gz stage/
+          test "$(ls stage | wc -l)" -eq 2
+          for archive in stage/*; do tar -tzf "$archive" > /dev/null; done
+          (cd stage && sha256sum *)
+
+      - name: Upload to the draft and refresh SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' | grep -qx true
+          mkdir -p sums
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS.txt --dir sums
+          for archive in stage/*; do
+            name=$(basename "$archive")
+            grep -v "  $name\$" sums/SHA256SUMS.txt > sums/next.txt || true
+            mv sums/next.txt sums/SHA256SUMS.txt
+          done
+          (cd stage && sha256sum *) >> sums/SHA256SUMS.txt
+          LC_ALL=C sort -k2 sums/SHA256SUMS.txt -o sums/SHA256SUMS.txt
+          cat sums/SHA256SUMS.txt
+          gh release upload "$RELEASE_TAG" stage/* sums/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber

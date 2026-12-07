@@ -11,6 +11,10 @@
 - 云端上传工作流必须核对精确冻结源码 SHA、各平台 SHA256、Draft 状态并生成精确源码归档与总 `SHA256SUMS.txt`；失败时保留 Draft、修复并重跑。
 - 发行页与 README 必须如实标注 macOS（未签名／未公证，附 `xattr -cr /Applications/红果短剧.app` 指引）与 Windows（未签名 EXE）状态；只有四平台附件、必要源码、更新清单和总 SHA256 全部齐备并核对通过后，才能一次公开并更新 Latest。禁止先公开部分平台。
 
+# 8.7 最新正式发行（本仓库）
+
+8.7 已于 2026-12-07 20:05（Asia/Shanghai）在 `Akxan/Hongguo_Video_downloader` 正式公开并设 Latest，内部 `8.7.0`、桌面构建 `8.7.1`，运行代码冻结 `51d93ca79c9fef1c45b88c37b6a93ea11ec34d4d`，Release ID `472119742`。四平台由本仓库 Actions 构建（macOS `#47810748936`、Windows `#47810755602`、Linux `#47810760969`），`#47813601665` 直传 Draft，`#47815524298` 补传 macOS Librempeg 对应源码；20 份附件远端摘要与匿名入口通过。详见[8.7记录](release-8.7.md)。
+
 # 8.5 最新正式发行
 
 8.5 已于 2026-11-27 02:13（Asia/Shanghai）正式公开并设 Latest，内部 `8.5.0`、桌面构建 `8.5.1`，运行代码冻结 `d71d6472056969493a2aedff05d5e8662369efbe`，Release ID `459717507`。修复官网剧集页 `vid_list` 仅剩 3 集且改为混淆 `v1_...` ID 导致的缺集与公开兜底失效（#217），新增 `openhongguo` 优先与签名 App `video_detail/v1` 双路全集读取及 `v1_...` 公开兜底映射；修复双栈 Fake-IP（#215）与兼容模式反复自动转码循环（#216）。macOS 本机签名公证装订，Windows/Linux 由 Actions（`#45870333591` / `#45870339174`）构建验收并由 `#45872258685` 直传 Draft，23 份附件远端摘要与匿名入口通过。详见[8.5记录](release-8.5.md)。

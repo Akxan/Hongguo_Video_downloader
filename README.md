@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jackotom/hongguo-drama/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/jackotom/hongguo-drama?style=flat-square"></a>
+  <a href="https://github.com/Akxan/Hongguo_Video_downloader/releases/latest"><img alt="Latest Release" src="https://img.shields.io/github/v/release/Akxan/Hongguo_Video_downloader?style=flat-square"></a>
   <img alt="macOS 13+" src="https://img.shields.io/badge/macOS-13%2B-555555?style=flat-square">
   <img alt="macOS arm64 / x64 · Windows x64 · Linux x64" src="https://img.shields.io/badge/platforms-Mac_arm64_%2F_x64_%C2%B7_Windows_x64_%C2%B7_Linux_x64-55746b?style=flat-square">
   <img alt="Local Storage" src="https://img.shields.io/badge/data-local_only-2f6f62?style=flat-square">
@@ -30,7 +30,7 @@
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#preview">Preview</a> ·
   <a href="#faq">FAQ</a> ·
-  <a href="https://github.com/jackotom/hongguo-drama/issues">Issues</a>
+  <a href="https://github.com/Akxan/Hongguo_Video_downloader/issues">Issues</a>
 </p>
 
 ## Core Features
@@ -51,25 +51,27 @@ This project is an unofficial desktop client independently maintained by an indi
 - **Usage Boundaries**: Users must comply with applicable laws, platform terms of service, and rights holders' requirements. Do not use this app to bypass paywalls, access controls, or DRM, or for unauthorized redistribution or commercial use.
 - **Service & Account Risks**: Third-party endpoints may change, rate-limit, or stop working at any time. Availability and continuous maintenance are not guaranteed.
 - **Limitation of Liability**: Provided "as is" without warranty of any kind, to the extent permitted by applicable law.
-- **Rights Holder Feedback**: If you are a rights holder and believe this project infringes your rights, please open an [Issue](https://github.com/jackotom/hongguo-drama/issues) with details and proof of ownership. Do not post credentials or sensitive personal data publicly.
+- **Rights Holder Feedback**: If you are a rights holder and believe this project infringes your rights, please open an [Issue](https://github.com/Akxan/Hongguo_Video_downloader/issues) with details and proof of ownership. Do not post credentials or sensitive personal data publicly.
 
 ## Download & Install
 
-**Current Release: v8.7** (internal `8.7.0`, desktop build `8.7.1`).
+**Current Release: v8.7** (internal `8.7.0`, desktop build `8.7.1`). This repository includes everything in [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 8.7 and continues it; earlier versions are on the [original release page](https://github.com/jackotom/hongguo-drama/releases).
 
 Highlights in v8.7:
 
 - Added **Find previous season** alongside **Find next season** under **Reviews & favorites** (#228): matches same-source, exact base titles with lower season numbers (ordered nearest-first) and supplements the missing previous season when a short title returns noisy search results, while short-circuiting season 1 without unnecessary requests.
 - Unified four-platform builds via GitHub Actions (unsigned/unnotarized macOS arm64 & x64, Windows x64, Linux x64 AppImage).
+- Codebase review fixes: HLS downloads that always failed, the source chain stopping after a web-source timeout, rescanned files shown as missing, identical names with the `title_episode` pattern, series hidden by "purge empty series" while the download disk is offline, playback jumping back an episode after a failed transcode, and the window not restoring after a notification click. Packaged builds no longer trust a dev-server environment variable, account errors hide cookie values, and a critical dependency vulnerability is fixed.
+- In-app updates and announcements now come from this repository. The SDK source assets were taken down from the ByteDance CDN; new installs fall back to other sources automatically.
 
 | Platform | v8.7 Assets | Notes |
 |---|---|---|
-| **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/Hongguo-8.7-mac-arm64.dmg) · [ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
-| **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/Hongguo-8.7-mac-x64.dmg) · [ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
-| **Windows x64** | [Installer](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-win-x64-setup.exe) · [Portable EXE](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-win-x64.exe) · [Portable ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-win-x64.zip) | Cloud build; unsigned EXE |
-| **Linux x64** | [AppImage](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-linux-x64.AppImage) | Cloud build; mark executable before running |
+| **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/Hongguo-8.7-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
+| **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/Hongguo-8.7-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
+| **Windows x64** | [Installer](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-win-x64-setup.exe) · [Portable EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-win-x64.exe) · [Portable ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-win-x64.zip) | Cloud build; unsigned EXE |
+| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-linux-x64.AppImage) | Cloud build; mark executable before running |
 
-[v8.7 Release Page](https://github.com/jackotom/hongguo-drama/releases/tag/v8.7) · [SHA256](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/SHA256SUMS.txt) · [Exact Source](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-drama-8.7-source.zip).
+[v8.7 Release Page](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v8.7) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/SHA256SUMS.txt) · [Exact Source](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-drama-8.7-source.zip).
 
 > **Android Phone APK / Android TV:** Please download from [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV) (independently maintained).
 
@@ -125,15 +127,15 @@ All shortcuts can be customized in **Settings → Playback Shortcuts**.
   - Windows Portable: `data\` alongside the executable
   - Linux: `~/.config/hongguo-downloader/`
 - **How do I switch interface language?** The app defaults to Chinese on Chinese system locales (`zh*`) and English on all other locales (reading `LC_ALL` / `LC_MESSAGES` / `LANG` on Linux). You can override this anytime in **Settings → Language**.
-- **How do I report a bug?** Open an [Issue](https://github.com/jackotom/hongguo-drama/issues) with your app version, OS/architecture, source, reproduction steps, and error message (strip any personal paths or proxy credentials).
+- **How do I report a bug?** Open an [Issue](https://github.com/Akxan/Hongguo_Video_downloader/issues) with your app version, OS/architecture, source, reproduction steps, and error message (strip any personal paths or proxy credentials).
 
 ## Building from Source
 
 Built with **Electron + React + Node.js** (requires Node.js 22.12+).
 
 ```sh
-git clone https://github.com/jackotom/hongguo-drama.git
-cd hongguo-drama
+git clone https://github.com/Akxan/Hongguo_Video_downloader.git
+cd Hongguo_Video_downloader
 npm ci
 npm run dev
 ```

@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/jackotom/hongguo-drama/releases/latest"><img alt="最新公开版本" src="https://img.shields.io/github/v/release/jackotom/hongguo-drama?style=flat-square"></a>
+  <a href="https://github.com/Akxan/Hongguo_Video_downloader/releases/latest"><img alt="最新公开版本" src="https://img.shields.io/github/v/release/Akxan/Hongguo_Video_downloader?style=flat-square"></a>
   <img alt="macOS 13 或更新版本" src="https://img.shields.io/badge/macOS-13%2B-555555?style=flat-square">
   <img alt="Apple 芯片 Mac、Intel Mac、Windows x64 与 Linux x64" src="https://img.shields.io/badge/platforms-Mac_arm64_%2F_x64_%C2%B7_Windows_x64_%C2%B7_Linux_x64-55746b?style=flat-square">
   <img alt="数据和记录保存在本机" src="https://img.shields.io/badge/data-%E6%9C%AC%E6%9C%BA%E4%BF%9D%E5%AD%98-2f6f62?style=flat-square">
@@ -30,7 +30,7 @@
   <a href="#功能一览">功能详情</a> ·
   <a href="#界面预览">界面预览</a> ·
   <a href="#常见问题">常见问题</a> ·
-  <a href="https://github.com/jackotom/hongguo-drama/issues">反馈问题</a>
+  <a href="https://github.com/Akxan/Hongguo_Video_downloader/issues">反馈问题</a>
 </p>
 
 ## 核心功能
@@ -50,25 +50,27 @@
 - **使用边界**：使用者应自行遵守适用法律法规、平台服务条款及权利人的授权要求，不得利用本项目绕过付费、访问权限或其他保护措施，也不得进行未经授权的内容下载、复制、传播、商业经营或其他侵权行为。“学习研究”不免除使用者应承担的相关义务与责任。
 - **服务与账号风险**：第三方接口可能随时变更、限制或停止服务，本项目不保证内容的准确性、完整性、可用性或持续维护。使用非官方客户端可能出现播放失败、数据同步异常或账号访问受限，请自行评估后使用。
 - **责任范围**：本项目按现状提供，不作额外保证。在适用法律允许的范围内，开发者不对因使用或无法使用本项目造成的损失承担责任；本声明不排除或限制依法不能免除的责任。
-- **权利反馈**：如权利人认为本项目涉及侵权或不当使用，请通过 [Issue](https://github.com/jackotom/hongguo-drama/issues) 提交相关说明和权属依据。维护者将在核实后及时处理，包括移除相关内容或停用相关功能。请勿在公开反馈中提交账号凭据或其他敏感信息。
+- **权利反馈**：如权利人认为本项目涉及侵权或不当使用，请通过 [Issue](https://github.com/Akxan/Hongguo_Video_downloader/issues) 提交相关说明和权属依据。维护者将在核实后及时处理，包括移除相关内容或停用相关功能。请勿在公开反馈中提交账号凭据或其他敏感信息。
 
 ## 下载与安装
 
-**当前正式版：8.7**（内部 `8.7.0`，桌面构建 `8.7.1`）。
+**当前正式版：8.7**（内部 `8.7.0`，桌面构建 `8.7.1`）。本仓库包含原作者 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 8.7 的全部改动并继续维护；更早版本见[原作者发行页](https://github.com/jackotom/hongguo-drama/releases)。
 
 本次更新内容（8.6 → 8.7）：
 
 - 播放页底部「剧评与收藏」新增 **「查找上一季」** 选项（#228）：同来源精确按基础剧名筛选更低季数（离当前季最近的排在最前），短剧名搜索干扰多时自动补搜缺失的上一季，当前已在第一季时直接提示不发多余请求。
 - 四平台（含未签名／未公证 macOS arm64 与 x64、Windows x64、Linux x64 AppImage）统一由 GitHub Actions 云端构建并直传发行页。
+- 全库审查修复：HLS 片源下载失败、官网片源超时后整条取源中断、扫描补登记文件显示缺失、「剧名_集数」命名各集同名、下载盘离线时清理空档案误隐藏剧集、转码失败跳回上一集、通知点击后窗口不恢复等问题；正式版不再信任开发环境变量指定的页面，账号错误信息隐藏 Cookie 值，并修复依赖中的严重级漏洞。
+- 应用内更新与公告改为从本仓库获取。字节跳动 CDN 已下架 SDK 取源所需组件，新安装的应用会自动改用其他来源。
 
 | 平台 | 8.7 正式附件 | 说明 |
 |---|---|---|
-| **Apple 芯片 Mac**（M1–M4，macOS 13+） | [DMG](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/Hongguo-8.7-mac-arm64.dmg) · [ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-mac-arm64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
-| **Intel Mac**（x64，macOS 13+） | [DMG](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/Hongguo-8.7-mac-x64.dmg) · [ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-mac-x64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
-| **Windows x64** | [安装版](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-win-x64-setup.exe) · [便携 EXE](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-win-x64.exe) · [便携 ZIP](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-win-x64.zip) | 云端构建；EXE 未签名 |
-| **Linux x64** | [AppImage](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-downloader-8.7-linux-x64.AppImage) | 云端构建；赋予执行权限后运行 |
+| **Apple 芯片 Mac**（M1–M4，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/Hongguo-8.7-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-mac-arm64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
+| **Intel Mac**（x64，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/Hongguo-8.7-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-mac-x64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
+| **Windows x64** | [安装版](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-win-x64-setup.exe) · [便携 EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-win-x64.exe) · [便携 ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-win-x64.zip) | 云端构建；EXE 未签名 |
+| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-downloader-8.7-linux-x64.AppImage) | 云端构建；赋予执行权限后运行 |
 
-[8.7 发行页](https://github.com/jackotom/hongguo-drama/releases/tag/v8.7) · [SHA256](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/SHA256SUMS.txt) · [精确源码](https://github.com/jackotom/hongguo-drama/releases/download/v8.7/hongguo-drama-8.7-source.zip)。上游部分片源仍可能限流、404、仅预览、空响应或 CDN 超时，不保证所有内容永久可播。
+[8.7 发行页](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v8.7) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/SHA256SUMS.txt) · [精确源码](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.7/hongguo-drama-8.7-source.zip)。上游部分片源仍可能限流、404、仅预览、空响应或 CDN 超时，不保证所有内容永久可播。
 
 > **Android手机APK／Android TV版：** 请前往 [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV) 下载。该项目独立维护；版本、兼容性与测试状态以该项目发布页为准，不计入本项目的四平台附件或验收。
 
@@ -297,7 +299,7 @@ https://github.com/user-attachments/assets/b95f4f60-b57c-495f-a30e-62ac2b0bda11
 
 ### 如何反馈问题？
 
-到 [Issues](https://github.com/jackotom/hongguo-drama/issues) 提供应用版本、操作系统与芯片类型、来源、复现步骤和错误提示。截图与日志请移除账号信息、Cookie、代理凭据及个人文件路径。
+到 [Issues](https://github.com/Akxan/Hongguo_Video_downloader/issues) 提供应用版本、操作系统与芯片类型、来源、复现步骤和错误提示。截图与日志请移除账号信息、Cookie、代理凭据及个人文件路径。
 
 ## 构建与开发
 
@@ -309,8 +311,8 @@ https://github.com/user-attachments/assets/b95f4f60-b57c-495f-a30e-62ac2b0bda11
 应用使用 **Electron + React + Node.js**。构建需要 Node.js **22.12 或更新版本**、npm、Apple Command Line Tools、`pkg-config`，以及可用的 `make`、`git`、`curl`。构建脚本不会自动安装这些系统依赖。
 
 ```sh
-git clone https://github.com/jackotom/hongguo-drama.git
-cd hongguo-drama
+git clone https://github.com/Akxan/Hongguo_Video_downloader.git
+cd Hongguo_Video_downloader
 npm ci
 npm run build:mac
 ```

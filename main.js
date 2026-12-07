@@ -969,7 +969,19 @@ async function executeHongguoDownload(task) {
       await checkNasDirectory(task.nasDestination);
     }
     else {
-      if (task.directoryIdentity) validateDirectoryIdentity(task.directoryIdentity, task.savePath || path.join(downloadDir, filename));
+      if (task.directoryIdentity) {
+        try { validateDirectoryIdentity(task.directoryIdentity, task.savePath || path.join(downloadDir, filename)); }
+        catch (error) {
+          // 剧集文件夹在同一卷上被删除或重建、旧文件也已不在：重新登记该目录后照常下载，而不是永远提示挂载已变化。
+          if (!directoryRecreatedOnSameVolume(task.directoryIdentity) || !episodeFilesAbsent(finalPath)
+            || path.dirname(finalPath) !== downloadDir) throw error;
+          fs.mkdirSync(downloadDir, { recursive: true });
+          const refreshed = readDirectoryIdentity(downloadDir);
+          if (refreshed.directory !== task.directoryIdentity.directory || refreshed.device !== task.directoryIdentity.device) throw error;
+          task.directoryIdentity = refreshed;
+          if (downloadTasks.includes(task)) saveDownloadTasks();
+        }
+      }
       fs.mkdirSync(downloadDir, { recursive: true });
       if (!task.directoryIdentity) {
         task.directoryIdentity = readDirectoryIdentity(downloadDir);
@@ -2311,6 +2323,35 @@ function validateDirectoryIdentity(identity, file) {
       && Number.isSafeInteger(stat.ino) && stat.ino > 0
       && stat.ino !== identity.ino) throw new Error();
   } catch (_) { throw new Error('下载目录不可用或挂载已变化，已保留文件和任务记录；请确认原目录后重试'); }
+}
+
+/**
+ * 登记目录被删除或重建（例如在访达里删掉了剧集文件夹），但仍在登记的同一卷上，而不是换了挂载：
+ * 从登记目录向上找到第一个仍存在的真实目录（不能是符号链接），其设备号须与登记一致。
+ */
+function directoryRecreatedOnSameVolume(identity) {
+  if (!identity?.directory || !Number.isFinite(identity.device)) return false;
+  let current = identity.directory;
+  for (;;) {
+    try {
+      const stat = fs.lstatSync(current);
+      return stat.isDirectory() && !stat.isSymbolicLink() && stat.dev === identity.device
+        && fs.realpathSync(current) === current;
+    } catch (error) {
+      if (error.code !== 'ENOENT') return false;
+      const parent = path.dirname(current);
+      if (parent === current) return false;
+      current = parent;
+    }
+  }
+}
+
+/** 分集文件（含加密临时产物）一个都不存在；悬空符号链接也算存在。 */
+function episodeFilesAbsent(file) {
+  return episodeFilePaths(file).every(candidate => {
+    try { fs.lstatSync(candidate); return false; }
+    catch (error) { return error.code === 'ENOENT'; }
+  });
 }
 
 /** 同步核验 NAS 根目录、目标目录的设备与真实路径，防止错挂载同名文件被误认。 */
@@ -5058,7 +5099,11 @@ async function deleteTaskRecords(taskIds, options) {
           errors.push('任务状态已变化，已保留文件和记录，请重试'); continue;
         }
       }
-      if (deleteFiles) {
+      // 文件已不在、剧集文件夹只是在同一卷上被删除或重建：没有可删的文件，直接删记录，不再因目录身份变化卡住。
+      const nothingToDelete = deleteFiles && !task.nasDestination && !!task.directoryIdentity && !!task.savePath
+        && !hasPendingTemporaries(task) && episodeFilesAbsent(task.savePath)
+        && directoryRecreatedOnSameVolume(task.directoryIdentity);
+      if (deleteFiles && !nothingToDelete) {
         const result = await removeEpisodeFiles([task.savePath], [task]);
         freed += result.freed; fileCount += result.count; failed += result.failed;
         if (result.warning) { warnings.push(result.warning); errors.push(result.warning); }

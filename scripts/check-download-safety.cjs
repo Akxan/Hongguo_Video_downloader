@@ -1520,6 +1520,49 @@ async function crashedTemporary(overrides = {}) {
     assert.equal(registry.find(row => row.series_id === 'S').dismissed, undefined, 'an unreachable disk must not hide the series');
     assert.equal(registry.find(row => row.series_id === 'NEVER').dismissed, true);
   });
+  await check('deleting a task with files after its folder was recreated on the same volume removes only the stale record', async () => {
+    for (const mode of ['gone', 'deleted-folder', 'file-present', 'other-volume', 'symlinked']) {
+      const h = load(); h.set('seriesRegistry', series());
+      const dir = path.join(h.dir, 'Short-series'); fs.mkdirSync(dir);
+      const one = task('one', dir, 'failed');
+      one.directoryIdentity = h.context.readDirectoryIdentity(dir);
+      fs.renameSync(dir, `${dir}.removed`); // keep the old inode alive so the replacement always gets a new one
+      if (mode === 'symlinked') {
+        const foreign = path.join(root, `foreign-recreated-${serial}`); fs.mkdirSync(foreign);
+        fs.symlinkSync(foreign, dir, process.platform === 'win32' ? 'junction' : 'dir');
+      } else if (mode !== 'deleted-folder') fs.mkdirSync(dir);
+      if (mode === 'file-present') file(one.savePath);
+      if (mode === 'other-volume') one.directoryIdentity.device += 1;
+      h.set('downloadTasks', [one]);
+      const result = await h.handlers['delete-task']({}, 'one', { deleteFiles: true });
+      const removable = mode === 'gone' || mode === 'deleted-folder';
+      assert.equal(result.success, removable, mode);
+      assert.equal(h.run('downloadTasks.length'), removable ? 0 : 1, mode);
+      if (mode === 'file-present') assert.equal(fs.existsSync(one.savePath), true, 'an existing file in a replaced folder is never deleted');
+    }
+  });
+  await check('retrying a task whose folder was recreated on the same volume re-registers it instead of failing forever', async () => {
+    for (const mode of ['recreated', 'other-volume', 'file-present']) {
+      const h = load({}, {'./src/native/hongguo':{fetchPlayUrlSingle:async()=>{throw Error('source lookup reached');}}});
+      const dir = path.join(h.dir, 'Short-series'); fs.mkdirSync(dir);
+      const one = task('one', dir, 'pending');
+      one.directoryIdentity = h.context.readDirectoryIdentity(dir);
+      const before = { ...one.directoryIdentity };
+      fs.renameSync(dir, `${dir}.removed`); fs.mkdirSync(dir);
+      if (mode === 'other-volume') one.directoryIdentity.device += 1;
+      if (mode === 'file-present') file(one.savePath);
+      h.set('downloadTasks', [one]);
+      await h.context.executeHongguoDownload(one);
+      if (mode === 'recreated') {
+        assert.doesNotMatch(String(one.error || ''), /挂载已变化/, 'identity mismatch must not block a recreated same-volume folder');
+        assert.equal(one.directoryIdentity.directory, before.directory);
+        assert.equal(one.directoryIdentity.ino, fs.statSync(dir).ino, 'the recreated folder is registered');
+      } else {
+        assert.equal(one.status, 'failed', mode);
+        assert.match(String(one.error || ''), /挂载已变化/, mode);
+      }
+    }
+  });
   await check('failed queue persistence returns failure and leaves no ghost submission', async () => {
     const h = load({}, { './src/store': { getSettings: () => ({ root }), saveTasks() { throw new Error('simulated disk full'); } } });
     const result = await h.handlers['hongguo-download-batch']({}, { seriesId: 'S', seriesTitle: 'Short', episodes: series()[0].episodes });

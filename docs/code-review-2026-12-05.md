@@ -64,11 +64,11 @@
 
 按重要程度排序。
 
-1. **更新、公告、动态策略包都指向原作者的仓库 `jackotom/hongguo-drama`**（`package.json` 的 `publish` 字段、`app-announcements.js`、`source-pack.js` 的镜像地址）。
-   - 自行构建的版本仍会从原作者仓库检查更新、读取公告。
-   - 如果该仓库或账号失控，攻击者可以推送安装包，或发布带“请在终端执行命令”的公告。
+1. **动态策略包仍指向原作者的仓库 `jackotom/hongguo-drama`**（`source-pack.js` 的主地址与 jsDelivr 镜像）。
+   - 2026-12-07 已把**应用更新**（`package.json` 的 `publish`、`app-update-installer.js`、`app-update-ipc.js`、`app-update.js`）和**公告**（`app-announcements.js`）改为本仓库 `Akxan/Hongguo_Video_downloader`；重定向到原作者版本页会被拒绝，有回归测试。
+   - 策略包只接受原作者私钥的 Ed25519 签名，换地址也无法自行发布，因此未改。它只能调整 App 线路顺序与参数，不执行远程脚本。
+   - 本仓库为私有时，匿名客户端读不到 Release 与 `raw.githubusercontent.com` 文件：启动时的自动检查静默失败，手动“检查更新”会提示暂时无法检查；公告不显示。要启用，需要把仓库设为公开并在本仓库发布 Release。
    - Windows 版的 `app-update.yml` 没有设置 `publisherName`，只校验同一 Release 内的 sha512。
-   - 如需改为自己的仓库，或关闭这些功能，要同时修改上述三处。
 2. **macOS 应用内更新**：8.6 的 Mac 包是 ad-hoc 签名，系统更新组件 Squirrel 的签名校验会失败（`release-8.6.md` 已提示用户）。这需要 Developer ID 签名才能根治，属于发行流程问题。
 3. **GPL 对应源码**：两个 macOS FFmpeg 构建脚本不生成“对应源码”包。重新分发 Mac 安装包时，需要另外提供 FFmpeg/x264 源码。
 4. **代理**：

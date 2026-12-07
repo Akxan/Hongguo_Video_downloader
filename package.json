@@ -205,8 +205,8 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "jackotom",
-      "repo": "hongguo-drama"
+      "owner": "Akxan",
+      "repo": "Hongguo_Video_downloader"
     },
     "linux": {
       "target": [

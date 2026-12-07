@@ -1,4 +1,4 @@
-// Hongguo Drama 8.6 official release: desktop runtime; server entry is server/index.cjs.
+// Hongguo Drama 8.7 official release: desktop runtime; server entry is server/index.cjs.
 /**
  * main.js - 红果短剧桌面版主进程（版本号见 package.json）
  *

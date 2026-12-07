@@ -62,6 +62,18 @@ function findSingleStagedApp(stagingDir) {
   return path.join(stagingDir, entries[0].name);
 }
 
+const STAGING_PREFIX = '.hongguo-update-';
+const AWAITING_HEALTH_FILE = 'awaiting-health.json';
+const HEALTHY_FILE = 'healthy';
+const HELPER_PID_FILE = 'helper.pid';
+const HEALTH_TICK_MS = 500;
+const DEFAULT_HEALTH_TIMEOUT_MS = 180000;
+const STALE_STAGING_MS = 60 * 60 * 1000;
+
+// Swap the bundle after the old process exits, then keep the previous bundle until the new one
+// proves it can launch: it must write STAGING_DIR/healthy (see confirmLaunchHealthy) within
+// HEALTH_TICKS x 0.5 s. Otherwise the new bundle is stopped and the previous bundle restored.
+// Exit codes: 0 updated, 1 nothing changed, 2 rolled back, 3 rollback incomplete (backup kept).
 function buildReplaceScript() {
   return [
     '#!/bin/sh',
@@ -72,6 +84,19 @@ function buildReplaceScript() {
     'BACKUP_APP="$4"',
     'STAGING_DIR="$5"',
     'RELAUNCH="$6"',
+    'HEALTH_TICKS="${7:-0}"',
+    'TARGET_PATTERN="${8:-}"',
+    'FAILED_APP="$STAGING_DIR/failed.app"',
+    `HEALTHY_MARK="$STAGING_DIR/${HEALTHY_FILE}"`,
+    'case "$HEALTH_TICKS" in',
+    "  ''|*[!0-9]*) HEALTH_TICKS=0 ;;",
+    'esac',
+    `echo "$$" > "$STAGING_DIR/${HELPER_PID_FILE}" 2>/dev/null || true`,
+    'launch_target() {',
+    '  if [ "$RELAUNCH" = "1" ]; then',
+    '    /usr/bin/open -n "$TARGET_APP" || /usr/bin/open "$TARGET_APP"',
+    '  fi',
+    '}',
     'i=0',
     'while [ "$i" -lt 150 ]; do',
     '  if ! kill -0 "$OLD_PID" 2>/dev/null; then',
@@ -86,20 +111,126 @@ function buildReplaceScript() {
     'fi',
     'if ! mv "$TARGET_APP" "$BACKUP_APP"; then',
     '  rm -rf "$STAGING_DIR"',
+    '  launch_target',
     '  exit 1',
     'fi',
     'if ! mv "$STAGED_APP" "$TARGET_APP"; then',
     '  mv "$BACKUP_APP" "$TARGET_APP" 2>/dev/null || true',
     '  rm -rf "$STAGING_DIR"',
+    '  launch_target',
     '  exit 1',
     'fi',
     '/usr/bin/xattr -cr "$TARGET_APP" 2>/dev/null || true',
-    'rm -rf "$STAGING_DIR"',
-    'if [ "$RELAUNCH" = "1" ]; then',
-    '  /usr/bin/open -n "$TARGET_APP" || /usr/bin/open "$TARGET_APP"',
+    'if [ "$HEALTH_TICKS" -le 0 ]; then',
+    '  rm -rf "$STAGING_DIR"',
+    '  launch_target',
+    '  exit 0',
     'fi',
+    'launch_target',
+    'i=0',
+    'while [ "$i" -lt "$HEALTH_TICKS" ]; do',
+    '  if [ -f "$HEALTHY_MARK" ]; then',
+    '    rm -rf "$STAGING_DIR"',
+    '    exit 0',
+    '  fi',
+    '  sleep 0.5',
+    '  i=$((i + 1))',
+    'done',
+    'if [ -f "$HEALTHY_MARK" ]; then',
+    '  rm -rf "$STAGING_DIR"',
+    '  exit 0',
+    'fi',
+    // A hung new build would keep the single-instance lock and make the restored app quit at once.
+    'if [ "$RELAUNCH" = "1" ] && [ -n "$TARGET_PATTERN" ]; then',
+    '  /usr/bin/pkill -TERM -f "$TARGET_PATTERN" 2>/dev/null || true',
+    '  sleep 2',
+    '  /usr/bin/pkill -KILL -f "$TARGET_PATTERN" 2>/dev/null || true',
+    'fi',
+    'if mv "$TARGET_APP" "$FAILED_APP"; then',
+    '  if mv "$BACKUP_APP" "$TARGET_APP"; then',
+    '    /usr/bin/xattr -cr "$TARGET_APP" 2>/dev/null || true',
+    '    rm -rf "$STAGING_DIR"',
+    '    launch_target',
+    '    exit 2',
+    '  fi',
+    '  mv "$FAILED_APP" "$TARGET_APP" 2>/dev/null || true',
+    'fi',
+    'exit 3',
     '',
   ].join('\n');
+}
+
+function escapeExtendedRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function readHealthMarker(dir) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(dir, AWAITING_HEALTH_FILE), 'utf8'));
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function isHelperAlive(dir, killProcess = process.kill) {
+  let pid = 0;
+  try {
+    pid = Number.parseInt(fs.readFileSync(path.join(dir, HELPER_PID_FILE), 'utf8').trim(), 10);
+  } catch {
+    return false;
+  }
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    killProcess(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === 'EPERM';
+  }
+}
+
+// Called by a freshly launched build once its main window has loaded. Confirms a pending
+// self-replace for this exact bundle and version (so the helper keeps it instead of rolling
+// back) and removes abandoned staging folders whose helper is gone.
+function confirmLaunchHealthy({
+  execPath = process.execPath,
+  version = '',
+  platform = process.platform,
+  now = Date.now(),
+  staleAfterMs = STALE_STAGING_MS,
+  killProcess = process.kill,
+} = {}) {
+  const result = { confirmed: 0, removed: 0 };
+  if (platform !== 'darwin') return result;
+  const appPath = resolveAppBundlePath(execPath);
+  if (!appPath) return result;
+  let entries = [];
+  try {
+    entries = fs.readdirSync(path.dirname(appPath), { withFileTypes: true });
+  } catch {
+    return result;
+  }
+  const currentVersion = normalizeVersion(version);
+  for (const entry of entries) {
+    if (!entry.name.startsWith(STAGING_PREFIX) || !entry.isDirectory()) continue;
+    const dir = path.join(path.dirname(appPath), entry.name);
+    try {
+      const marker = readHealthMarker(dir);
+      if (marker && marker.targetApp === appPath && currentVersion
+        && normalizeVersion(marker.version) === currentVersion) {
+        fs.writeFileSync(path.join(dir, HEALTHY_FILE), `${now}\n`);
+        result.confirmed += 1;
+        continue;
+      }
+      if (now - fs.statSync(dir).mtimeMs > staleAfterMs && !isHelperAlive(dir, killProcess)) {
+        fs.rmSync(dir, { recursive: true, force: true });
+        result.removed += 1;
+      }
+    } catch {
+      // Best effort: a staging folder that cannot be read or removed is left for the next launch.
+    }
+  }
+  return result;
 }
 
 function createMacUnsignedUpdater({
@@ -113,6 +244,7 @@ function createMacUnsignedUpdater({
   spawnProcess = spawn,
   relaunch = true,
   verifyArch = true,
+  healthTimeoutMs = DEFAULT_HEALTH_TIMEOUT_MS,
 } = {}) {
   let cachedUnsigned = null;
 
@@ -152,7 +284,7 @@ function createMacUnsignedUpdater({
       throw safeError('无法读取当前应用标识，请前往发布页手动下载安装。');
     }
 
-    const stagingDir = fs.mkdtempSync(path.join(parentDir, '.hongguo-update-'));
+    const stagingDir = fs.mkdtempSync(path.join(parentDir, STAGING_PREFIX));
     let handedOff = false;
     try {
       await runAsync('/usr/bin/ditto', ['-x', '-k', zipPath, stagingDir], { timeout: 180000 });
@@ -192,6 +324,11 @@ function createMacUnsignedUpdater({
 
       const backupApp = path.join(stagingDir, 'backup.app');
       const scriptPath = path.join(stagingDir, 'apply-update.sh');
+      const healthTicks = Math.max(0, Math.ceil(Number(healthTimeoutMs) / HEALTH_TICK_MS) || 0);
+      fs.writeFileSync(path.join(stagingDir, AWAITING_HEALTH_FILE), JSON.stringify({
+        targetApp,
+        version: normalizeVersion(stagedVersion),
+      }));
       fs.writeFileSync(scriptPath, buildReplaceScript(), { mode: 0o700 });
       const child = spawnProcess('/bin/sh', [
         scriptPath,
@@ -201,6 +338,8 @@ function createMacUnsignedUpdater({
         backupApp,
         stagingDir,
         relaunch ? '1' : '0',
+        String(healthTicks),
+        `${escapeExtendedRegex(targetApp)}/Contents/`,
       ], {
         detached: true,
         stdio: 'ignore',
@@ -221,6 +360,7 @@ function createMacUnsignedUpdater({
 
 module.exports = {
   createMacUnsignedUpdater,
+  confirmLaunchHealthy,
   resolveAppBundlePath,
   hasValidTeamSignature,
   normalizeVersion,

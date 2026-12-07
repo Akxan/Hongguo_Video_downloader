@@ -87,6 +87,7 @@ const rendererSecurity = require('./src/native/renderer-security').createRendere
   path.join(__dirname, 'dist-react', 'index.html'), DEV_SERVER_URL);
 const attachFloatingPlayerWindow = require('./src/native/floating-player-window');
 const APP_VERSION = app.getVersion() || '1.0.0';
+let macLaunchHealthReported = false;
 
 for (const level of ['log', 'warn', 'error']) {
   if (typeof console[level] !== 'function') continue;
@@ -5781,6 +5782,13 @@ function createWindow() {
   });
   mainWindow.webContents.once('did-finish-load', () => {
     if (storageError) sendToRenderer('storage-error', storageError);
+    if (process.platform === 'darwin' && !macLaunchHealthReported) {
+      // Tells a pending unsigned self-update helper that this build launched, so it keeps it instead of rolling back.
+      macLaunchHealthReported = true;
+      try {
+        require('./src/native/mac-unsigned-updater').confirmLaunchHealthy({ execPath: process.execPath, version: APP_VERSION });
+      } catch (_) { /* best effort */ }
+    }
   });
 
   // 开发模式加载 vite dev server，生产模式加载打包产物

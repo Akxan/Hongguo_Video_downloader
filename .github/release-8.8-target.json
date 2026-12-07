@@ -1,0 +1,15 @@
+{
+  "publicVersion": "8.8",
+  "internalVersion": "8.8.0",
+  "desktopBuild": "8.8.1",
+  "repository": "Akxan/Hongguo_Video_downloader",
+  "platforms": [
+    "macOS arm64 (unsigned)",
+    "macOS x64 (unsigned)",
+    "Windows x64",
+    "Linux x64 AppImage"
+  ],
+  "status": "published",
+  "frozenSha": "0e9336427740a114cfe8fdb060b87eefb58bbc65",
+  "releaseId": 472264203
+}

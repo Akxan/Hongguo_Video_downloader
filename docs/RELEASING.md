@@ -11,12 +11,16 @@
 - 云端上传工作流必须核对精确冻结源码 SHA、各平台 SHA256、Draft 状态并生成精确源码归档与总 `SHA256SUMS.txt`；失败时保留 Draft、修复并重跑。
 - 发行页与 README 必须如实标注 macOS（未签名／未公证，附 `xattr -cr /Applications/红果短剧.app` 指引）与 Windows（未签名 EXE）状态；只有四平台附件、必要源码、更新清单和总 SHA256 全部齐备并核对通过后，才能一次公开并更新 Latest。禁止先公开部分平台。
 
-# 8.7 最新正式发行（本仓库）
+# 8.8 最新正式发行（本仓库）
+
+8.8 已于 2026-12-07 21:05（Asia/Shanghai）在 `Akxan/Hongguo_Video_downloader` 正式公开并设 Latest，内部 `8.8.0`、桌面构建 `8.8.1`，运行代码冻结 `0e9336427740a114cfe8fdb060b87eefb58bbc65`，Release ID `472264203`。同步原作者 8.8 的 macOS 未签名应用内自替换更新，并补上失败自动回滚。四平台由本仓库 Actions 构建（macOS `#47820082071`（x64 因 `hdiutil` 卸载忙重跑一次）、Windows `#47820086883`、Linux `#47820092326`），`#47826114083` 直传 Draft；本轮媒体缓存未命中，macOS Librempeg 对应源码随构建生成，无需补传。20 份附件远端摘要与匿名入口通过。详见[8.8记录](release-8.8.md)。
+
+# 8.7 正式发行（本仓库）
 
 8.7 已于 2026-12-07 20:05（Asia/Shanghai）在 `Akxan/Hongguo_Video_downloader` 正式公开并设 Latest，内部 `8.7.0`、桌面构建 `8.7.1`，运行代码冻结 `51d93ca79c9fef1c45b88c37b6a93ea11ec34d4d`，Release ID `472119742`。四平台由本仓库 Actions 构建（macOS `#47810748936`、Windows `#47810755602`、Linux `#47810760969`），`#47813601665` 直传 Draft，`#47815524298` 补传 macOS Librempeg 对应源码；20 份附件远端摘要与匿名入口通过。详见[8.7记录](release-8.7.md)。
 # 8.8 正式发行（原作者 jackotom/hongguo-drama）
 
-8.8 已于 2026-12-07 正式公开并设 Latest，内部 `8.8.0`、桌面构建 `8.8.1`，运行代码冻结 `7b0008868fb32d4f83dc0863638b56382d3e4cfa`。新增 macOS 未签名应用内自替换更新机制（绕开 `Squirrel.Mac` 强制签名校验，完成 SHA512/Bundle ID/版本/架构核验与原子替换回滚，装上 v8.8 后后续升级可直接应用内一键替换重启）。四平台全部由 GitHub Actions 云端构建（macOS `#47812503430`、Windows `#47812508446`、Linux `#47812514028`）并由 `#47813512203` 直传。详见[8.8记录](release-8.8.md)。
+8.8 已于 2026-12-07 正式公开并设 Latest，内部 `8.8.0`、桌面构建 `8.8.1`，运行代码冻结 `7b0008868fb32d4f83dc0863638b56382d3e4cfa`。新增 macOS 未签名应用内自替换更新机制（绕开 `Squirrel.Mac` 强制签名校验，完成 SHA512/Bundle ID/版本/架构核验与原子替换回滚，装上 v8.8 后后续升级可直接应用内一键替换重启）。四平台全部由 GitHub Actions 云端构建（macOS `#47812503430`、Windows `#47812508446`、Linux `#47812514028`）并由 `#47813512203` 直传。详见[原作者8.8记录](release-8.8-jackotom.md)。
 
 # 8.7 正式发行（原作者 jackotom/hongguo-drama）
 

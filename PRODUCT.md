@@ -51,7 +51,7 @@
 
 5.4 已正式发布：恢复播放请求签名，增加官网登录、按剧缓存清理、观看记录分组与 DLNA 单集投屏。发行与验证状态见 [5.4说明](docs/release-5.4.md)。
 
-当前正式版：**8.7**（本仓库 Akxan/Hongguo_Video_downloader）；上一正式版：**8.6**（原作者 jackotom/hongguo-drama）。以下保留历史发行记录，8.1–8.7 详见 docs/release-history.md 与各版 docs/release-*.md。
+当前正式版：**8.8**（本仓库 Akxan/Hongguo_Video_downloader）；上一正式版：**8.7**（本仓库）。以下保留历史发行记录，8.1–8.8 详见 docs/release-history.md 与各版 docs/release-*.md。
 
 5.4（内部 `5.4.0`）已于 2026-11-02 18:25（Asia/Shanghai）正式发布，标签 `v5.4`，冻结源码 `e7595c040d328655212a2fb0b315286a6ee914b2`。恢复播放请求签名，增加官网登录、按剧清缓存、观看记录分组与 DLNA 单集投屏。三端16附件远端大小及SHA256匹配；双Mac App与DMG四份Apple公证Accepted、签名/装订、只读挂载与更新ZIP恢复通过。源码CI41425248571、Windows CI41425313110通过232单元及102平台检查；Windows便携11项、安装/重装/真实1.80升级资料保留9项通过，EXE未签名。最终arm64包随机真实两集1080P HEVC/AAC下载和静音约10秒播放通过；x64 Rosetta启动退出通过。
 

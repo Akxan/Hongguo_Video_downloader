@@ -1,12 +1,17 @@
 # 红果短剧项目规则
 
+## 8.8 正式发行（2026-12-07，本仓库）
+
+- 内部 `8.8.0`、桌面构建 `8.8.1`，运行代码冻结 `0e9336427740a114cfe8fdb060b87eefb58bbc65`，标签 `v8.8`，Release ID `472264203`，2026-12-07 21:05（Asia/Shanghai）公开并设 Latest。同步原作者 8.8 macOS 未签名应用内自替换更新，并补上真正的失败回滚：替换后保留旧版，新版主窗口加载完成才确认（`confirmLaunchHealthy`），180 秒内未确认则结束新版、恢复旧版并重开。20 份附件远端摘要与匿名入口已核对（详见 `docs/release-8.8.md`）。
+- 从 8.7 及更早版本升级仍需手动替换一次；自 8.8 起 macOS 应用内更新可用。
+
 ## 8.7 正式发行（2026-12-07，本仓库）
 
 - 本仓库 `Akxan/Hongguo_Video_downloader` 首次发行：内部 `8.7.0`、桌面构建 `8.7.1`，运行代码冻结 `51d93ca79c9fef1c45b88c37b6a93ea11ec34d4d`，标签 `v8.7`，Release ID `472119742`，2026-12-07 20:05（Asia/Shanghai）公开并设 Latest。包含原作者 8.7 全部运行代码、全库审查修复，应用更新与公告改为本仓库；20 份附件远端摘要与匿名入口已核对（详见 `docs/release-8.7.md`）。
 - 发行验收已知变化：SDK 素材 APK 已 404（Windows SDK 实解析改为告警）；Linux 云端用固定剧集，随机真实剧集在本机 macOS 静音验收；Windows 升级基准为原作者 8.6 安装包。
 ## 8.8 正式发行（2026-12-07，原作者 jackotom/hongguo-drama）
 
-- 从公开 8.7 增加 0.1 至 8.8，内部 `8.8.0`、桌面构建 `8.8.1`，运行代码冻结 `7b0008868fb32d4f83dc0863638b56382d3e4cfa`，标签 `v8.8`，2026-12-07 正式公开并设 Latest。新增 macOS 未签名应用内自替换更新（`src/native/mac-unsigned-updater.js`，绕开 `Squirrel.Mac` 强制签名校验，SHA512 + Bundle ID/版本/架构校验 + 原子替换回滚 + 自动清 `xattr` 重启）；四平台全部由 GitHub Actions 云端构建并直传（详见 `docs/release-8.8.md`）。
+- 从公开 8.7 增加 0.1 至 8.8，内部 `8.8.0`、桌面构建 `8.8.1`，运行代码冻结 `7b0008868fb32d4f83dc0863638b56382d3e4cfa`，标签 `v8.8`，2026-12-07 正式公开并设 Latest。新增 macOS 未签名应用内自替换更新（`src/native/mac-unsigned-updater.js`，绕开 `Squirrel.Mac` 强制签名校验，SHA512 + Bundle ID/版本/架构校验 + 原子替换回滚 + 自动清 `xattr` 重启）；四平台全部由 GitHub Actions 云端构建并直传（详见 `docs/release-8.8-jackotom.md`）。
 
 ## 8.7 正式发行（2026-12-07，原作者 jackotom/hongguo-drama）
 

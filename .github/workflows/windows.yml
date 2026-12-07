@@ -202,7 +202,7 @@ jobs:
             dist/*.yml
             dist/*.blockmap
           key: ${{ steps.app-cache.outputs.cache-primary-key }}
-      - name: Verify real portable App queue and playback, fresh NSIS install, reinstall and real 1.80 upgrade
+      - name: Verify real portable App queue and playback, fresh NSIS install, reinstall and real previous-release upgrade
         if: ${{ !inputs.build_only }}
         env:
           HONGGUO_SKIP_PLAYBACK: ${{ inputs.skip_playback || false }}

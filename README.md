@@ -57,13 +57,13 @@ This project is an unofficial desktop client independently maintained by an indi
 
 **Current Release: v8.8** (internal `8.8.0`, desktop build `8.8.1`). This repository includes everything in [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 8.8 and continues it; earlier versions are on the [original release page](https://github.com/jackotom/hongguo-drama/releases).
 
-Highlights in v8.8:
+Highlights in v9.8:
 
 - **In-app updates now work on the unsigned macOS builds** (from [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 8.8): after the update ZIP is downloaded and verified, the app replaces itself in Applications and relaunches. The bundle ID, version and CPU architecture are checked first; any mismatch cancels the update and leaves the current app untouched.
 - **Automatic rollback** (this repository): the previous app is kept until the new version opens its main window. If that does not happen within 3 minutes, the new version is closed and the previous one is restored and reopened.
 - Takes effect from v8.8; upgrading from v8.7 or earlier still needs one manual download. Windows and Linux are functionally the same as v8.7. All four platforms are built by GitHub Actions.
 
-| Platform | v8.8 Assets | Notes |
+| Platform | v9.8 Assets | Notes |
 |---|---|---|
 | **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/Hongguo-8.8-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
 | **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/Hongguo-8.8-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
@@ -77,7 +77,7 @@ Highlights in v8.8:
 ### First Launch Tips
 
 > [!WARNING]
-> **macOS (v8.8 is unsigned / unnotarized)**
+> **macOS (v9.8 is unsigned / unnotarized)**
 >
 > macOS may report that the app is "damaged" or from an "unidentified developer" on first launch:
 > 1. Open the `.dmg` and drag the app into **Applications**.
@@ -90,7 +90,7 @@ Highlights in v8.8:
 | Platform | First Launch |
 |---|---|
 | **Windows** | If Microsoft Defender SmartScreen warns on the unsigned EXE, click **More info → Run anyway**. |
-| **Linux** | Make the AppImage executable and run it: `chmod +x hongguo-downloader-8.8-linux-x64.AppImage && ./hongguo-downloader-8.8-linux-x64.AppImage` |
+| **Linux** | Make the AppImage executable and run it: `chmod +x hongguo-downloader-9.8-linux-x64.AppImage && ./hongguo-downloader-9.8-linux-x64.AppImage` |
 
 ## Quick Start
 
@@ -115,7 +115,7 @@ All shortcuts can be customized in **Settings → Playback Shortcuts**.
 
 ## Preview
 
-![Hongguo Drama Preview](docs/screenshots/macos-v1.6-hot.jpg)
+![Hongguo Drama 9.9.1 discover view](docs/screenshots/macos-v9.9.1-discover.png)
 
 ## FAQ
 

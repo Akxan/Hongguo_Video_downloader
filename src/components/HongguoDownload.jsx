@@ -1,8 +1,10 @@
+import { DOWNLOAD_QUALITY_OPTIONS, normalizeSavedDownloadQuality, downloadQualityLabel } from './qualityModel.mjs';
 import { t, useLanguage } from '../i18n';
 import React, { useState, useRef, useEffect } from 'react';
 import './HongguoDownload.css';
 import { Film, Download, CheckSquare, Square, RefreshCw, Folder, Link2, Search, Play } from './icons';
 import SearchPanel from './SearchPanel';
+import SeasonSwitcher from './SeasonSwitcher';
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { isSubmitKey, parseEpisodeRange } from './episodeRange';
@@ -39,6 +41,7 @@ function HongguoDownload({ onNavigate, active = true }) {
   const [qualityLoading, setQualityLoading] = useState(true);
   const [openingPlayer, setOpeningPlayer] = useState(false);
   const playPending = useRef(false);
+  const [switchingSeasonId, setSwitchingSeasonId] = useState('');
   const firstPlayable = seriesData?.episodes.find((ep) => !ep.locked);
   // 评论/弹幕/剧评仅红果来源可取（取数函数都以纯数字 ID 为前置校验）；其它来源隐藏导出勾选。
   const isHongguoSource = /^\d{6,30}$/.test(String(seriesData?.series_id || ''));
@@ -64,7 +67,7 @@ function HongguoDownload({ onNavigate, active = true }) {
   }, [seriesData, seriesDescription]);
 
   useEffect(() => () => { resolveRequest.current++; }, []);
-  useEffect(() => { if (!active) { resolveRequest.current++; playPending.current = false; setLoading(false); pendingResolve.current = null; } }, [active]);
+  useEffect(() => { if (!active) { resolveRequest.current++; playPending.current = false; setLoading(false); setSwitchingSeasonId(''); pendingResolve.current = null; } }, [active]);
   useEffect(() => {
     resolveRequest.current++; pendingResolve.current = null; setLoading(false);
     setSeriesData(current => String(current?.series_id ?? '').startsWith('custom:') ? null : current);
@@ -75,7 +78,7 @@ function HongguoDownload({ onNavigate, active = true }) {
     let cancelled = false;
     setQualityLoading(true);
     window.electronAPI.getSettings().then((settings) => {
-      if (!cancelled) setDownloadQuality(['1080p', '720p'].includes(settings?.download_quality) ? settings.download_quality : 'auto');
+      if (!cancelled) setDownloadQuality(normalizeSavedDownloadQuality(settings?.download_quality));
       if (!cancelled && !exportInitialized.current) {
         const et = settings?.export_text || {};
         setExportKinds({ danmaku: et.danmaku === true, comments: et.comments === true, reviews: et.reviews === true });
@@ -259,6 +262,29 @@ function HongguoDownload({ onNavigate, active = true }) {
     } finally {
       playPending.current = false;
       setOpeningPlayer(false);
+    }
+  };
+
+  const handleSwitchSeason = async (target) => {
+    const targetId = String(target?.series_id || '');
+    if (!targetId || targetId === String(seriesData?.series_id || '') || switchingSeasonId) return;
+    const request = ++resolveRequest.current;
+    setSwitchingSeasonId(targetId);
+    setErrorMsg('');
+    setSuccessMsg('');
+    try {
+      const res = await window.electronAPI.searchResolve(targetId);
+      if (request !== resolveRequest.current) return;
+      if (!res?.success || !res.data) throw new Error(res?.error || '切换季数失败，请重试');
+      setSeriesData(res.data);
+      setRangeInput('');
+      clearTextExport();
+      setSelectedVids(new Set(res.data.episodes.filter((ep) => !ep.locked).map((ep) => ep.vid)));
+      setSuccessMsg(`已切换至《${res.data.series_title}》共 ${res.data.total} 集，可直接播放或提交下载`);
+    } catch (error) {
+      if (request === resolveRequest.current) setErrorMsg(error.message || '切换季数失败，请重试');
+    } finally {
+      if (request === resolveRequest.current) setSwitchingSeasonId('');
     }
   };
 
@@ -456,9 +482,7 @@ function HongguoDownload({ onNavigate, active = true }) {
                   <select className="input-field" value={downloadQuality}
                     aria-describedby="batch-quality-hint" disabled={qualityLoading || submitting}
                     onChange={(event) => setDownloadQuality(event.target.value)}>
-                    <option value="auto">{t("自动（兼容优先）")}</option>
-                    <option value="1080p">1080P</option>
-                    <option value="720p">720P</option>
+                    {DOWNLOAD_QUALITY_OPTIONS.map(quality => <option key={quality} value={quality}>{t(downloadQualityLabel(quality))}</option>)}
                   </select>
                 </label>
                 <button
@@ -501,6 +525,14 @@ function HongguoDownload({ onNavigate, active = true }) {
           )}
 
           {seriesData.episodes.some((ep) => ep.locked) && <p className="settings-hint">{t("锁定集需在来源平台解锁，本应用不提供解锁；全选和范围选择会自动跳过。")}</p>}
+
+          <SeasonSwitcher
+            seriesId={seriesData.series_id}
+            active={active}
+            switchingId={switchingSeasonId}
+            hintText="共 {0} 季，点击直接切换下载"
+            onSelectSeason={handleSwitchSeason}
+          />
 
           {/* 筛选与操作栏 */}
           <div className="controls-row">

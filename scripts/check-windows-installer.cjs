@@ -6,13 +6,13 @@ const pkg = require('../package.json');
 const root = path.resolve(__dirname, '..');
 const releaseVersion = pkg.version.replace(/^(\d+\.\d+)\.0$/, '$1');
 const setupName = `hongguo-downloader-${releaseVersion}-win-x64-setup.exe`;
-// The original author removed releases older than 8.6 on 2026-12-07 (1.80 now returns 404),
-// so upgrades are verified from the last public upstream installer that users actually run.
+// The original author keeps deleting older releases (1.80 on 2026-12-07, then everything before 10.0),
+// so upgrades are verified from this repository's own previous installer, which is what its users run.
 const previousRelease = {
-  version: '8.6.0',
-  url: 'https://github.com/jackotom/hongguo-drama/releases/download/v8.6/hongguo-downloader-8.6-win-x64-setup.exe',
-  // GitHub release asset 836241565; digest matches both the release API and the release SHA256SUMS.txt.
-  sha256: '876f907f6e338d2110100f9b53f59464b0263eb0f10c2490ef89ff43f231709b',
+  version: '8.8.0',
+  url: 'https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-win-x64-setup.exe',
+  // GitHub release asset 845588736; digest matches both the release API and the release SHA256SUMS.txt.
+  sha256: 'fe6ccb57cadc9582f17a4f38a78e23c243f0d8d39217d0641222ceef3afdd7f3',
 };
 
 function checkConfig() {

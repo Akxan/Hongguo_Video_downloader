@@ -1,5 +1,33 @@
-<!-- 8.6 official release; historical credits retained. -->
+<!-- 9.8 released; historical credits retained. -->
 # 贡献者与问题反馈致谢
+
+## 10.0.3 社区贡献与问题反馈致谢（2026-12-19）
+
+- **[@whieeeeee](https://github.com/whieeeeee)**：提交 [PR #276](https://github.com/jackotom/hongguo-drama/pull/276)（修复观看记录集数与播放进度滞后）、[PR #277](https://github.com/jackotom/hongguo-drama/pull/277)（统一播放器控制栏弹出面板视觉框架并修复更多选项横向溢出）、[PR #278](https://github.com/jackotom/hongguo-drama/pull/278)（关闭弹幕时隐藏发送弹幕输入框）与 [PR #279](https://github.com/jackotom/hongguo-drama/pull/279)（移除视频层上方 `backdrop-filter` 避免自动 HDR 画面闪动），并附完整回归校验；合并记录保留其全部原始提交。
+- **[@hszgsj](https://github.com/hszgsj)**：提交 [Issue #275](https://github.com/jackotom/hongguo-drama/issues/275)，反馈同剧下载分集混杂 H.264 与 HEVC 导致无法无损合并的问题。
+
+## 社区播放器体验贡献致谢（2026-12-19）
+
+- **[@whieeeeee](https://github.com/whieeeeee)**：提交 [PR #272](https://github.com/jackotom/hongguo-drama/pull/272)（长按空格纯净 2× 播放隐藏控制栏、中上部半透明 2× 标志与跨集衔接）、[PR #273](https://github.com/jackotom/hongguo-drama/pull/273)（去除加载与缓冲全屏灰罩改为中部紧凑小标识）与 [PR #274](https://github.com/jackotom/hongguo-drama/pull/274)（播放控制栏倍速按钮弹出菜单与微调控制），并附完整回归校验与多语系翻译；合并记录保留其全部原始提交。
+
+## 9.9.4 社区多语系翻译、本地缓存复用与问题反馈致谢（2026-12-18）
+
+- **[@tenyi](https://github.com/tenyi)**：提交 [PR #258](https://github.com/jackotom/hongguo-drama/pull/258)，补齐繁体中文（`zh-TW`）与英文字典遗漏条目与动态模板，修复组件动态字符串翻译，并新增系统托盘右键菜单多语系实时切换；合并记录保留其原始提交。
+- **[@Tsing-duan](https://github.com/Tsing-duan)**：提交 [PR #259](https://github.com/jackotom/hongguo-drama/pull/259)，修复桌面端重启后起播与后续 2 集预取未复用磁盘已校验 H.264 转码缓存的问题，并补齐缓存校验、竞态与失效回退回归测试；合并记录保留其原始提交。
+- **[@HsiaoyuCheung](https://github.com/HsiaoyuCheung)**：提交 [Issue #260](https://github.com/jackotom/hongguo-drama/issues/260)，及时反馈本地记录触发 32 MB 上限后连永久移除剧库记录也无法解除的死锁问题。
+
+## 9.8 弹幕官方表情贡献（2026-12-16）
+
+- **[@whuib](https://github.com/whuib)**：提交 [PR #250](https://github.com/jackotom/hongguo-drama/pull/250)，让时间轴弹幕与本集评论弹幕优先显示红果官方 CDN 表情 PNG，并在加载前或不可用时无抖动回退为系统 Emoji，同时补齐 `[KISS]`、`[求爆更]`、`[求关注]` 等缺项与对应回归测试；合并记录保留其原始提交。
+
+## 9.4 观看进度同步贡献（2026-12-14）
+
+- **[@ekkooo233](https://github.com/ekkooo233)**：提交 [PR #244](https://github.com/jackotom/hongguo-drama/pull/244)，新增默认关闭的红果在线剧集观看进度同步、账号状态显示与相关回归测试。
+
+## 9.0 官方收藏修复致谢（2026-12-10）
+
+- **[@yueguang2](https://github.com/yueguang2)**：提交 [PR #234](https://github.com/jackotom/hongguo-drama/pull/234)，修复新版官方收藏读取、收藏夹合并、JSON POST 签名与 19 位剧号精度问题；合并记录保留其 3 个原始提交。
+- **[@nnname117](https://github.com/nnname117)**：提交 [Issue #232](https://github.com/jackotom/hongguo-drama/issues/232)，提供收藏夹读取失败、整理需求与参考播放器信息。
 
 ## 8.6 社区代码贡献与问题修复致谢（2026-12-05）
 

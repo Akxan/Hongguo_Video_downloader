@@ -56,13 +56,13 @@
 
 **当前正式版：8.8**（内部 `8.8.0`，桌面构建 `8.8.1`）。本仓库包含原作者 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 8.8 的全部改动并继续维护；更早版本见[原作者发行页](https://github.com/jackotom/hongguo-drama/releases)。
 
-本次更新内容（8.7 → 8.8）：
+本次更新内容（9.7 → 9.8）：
 
 - **Mac 版可以在软件内一键更新了**（同步原作者 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 8.8）：更新包下载并校验后，软件会替换「应用程序」里的旧版本并自动重新打开；替换前核对应用标识、版本号和处理器架构，任何一项不对都会取消，旧版本保持不动。
 - **新增自动回滚**（本仓库）：替换后先保留旧版本，新版本要在 3 分钟内正常打开主界面才算成功，否则自动关闭新版本、换回旧版本并重新打开。
 - 从 v8.8 起生效，本次从 v8.7 或更早版本升级仍需手动下载一次。Windows 与 Linux 版功能与 8.7 相同；四平台均由 GitHub Actions 云端构建。
 
-| 平台 | 8.8 正式附件 | 说明 |
+| 平台 | 9.8 正式附件 | 说明 |
 |---|---|---|
 | **Apple 芯片 Mac**（M1–M4，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/Hongguo-8.8-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-mac-arm64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
 | **Intel Mac**（x64，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/Hongguo-8.8-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-mac-x64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
@@ -76,13 +76,13 @@
 ### 首次启动与系统提示
 
 > [!WARNING]
-> **macOS 用户必看（v8.8 为未签名／未公证版）**
+> **macOS 用户必看（v9.8 为未签名／未公证版）**
 >
-> v8.8 的 **Apple 芯片（arm64）** 与 **Intel 芯片（x64）** 安装包均为 GitHub Actions 云端构建的**未签名、未公证版本**。首次打开时 macOS 会提示 **「“红果短剧”已损坏，无法打开」** 或 **「无法验证开发者」**，这并不代表文件真的损坏。
+> v9.8 的 **Apple 芯片（arm64）** 与 **Intel 芯片（x64）** 安装包均为 GitHub Actions 云端构建的**未签名、未公证版本**。首次打开时 macOS 会提示 **「“红果短剧”已损坏，无法打开」** 或 **「无法验证开发者」**，这并不代表文件真的损坏。
 >
 > 1. 打开下载的 `.dmg`，将 **红果短剧.app** 拖入 **应用程序（Applications）**。
 > 2. 打开 **终端（Terminal）**，执行：
->    ```bash
+>    ```sh
 >    xattr -cr /Applications/红果短剧.app
 >    ```
 > 3. 回到「应用程序」双击 **红果短剧**。若仍提示无法验证开发者，请到 **系统设置 → 隐私与安全性**，找到被拦截的应用并点击 **仍要打开**。
@@ -90,7 +90,7 @@
 | 平台 | 首次启动方式 |
 | --- | --- |
 | **Windows** | 安装版与便携版 EXE 均未签名；如遇 Microsoft Defender SmartScreen 蓝色拦截弹窗，点击 **「更多信息」→「仍要运行」** 即可。 |
-| **Linux** | 给 AppImage 添加可执行权限后运行：`chmod +x hongguo-downloader-8.8-linux-x64.AppImage && ./hongguo-downloader-8.8-linux-x64.AppImage` |
+| **Linux** | 给 AppImage 添加可执行权限后运行：`chmod +x hongguo-downloader-9.8-linux-x64.AppImage && ./hongguo-downloader-9.8-linux-x64.AppImage` |
 
 ## 快速上手
 
@@ -245,9 +245,9 @@
 
 ## 界面预览
 
-![红果短剧 8.6：热播推荐与公开榜单](docs/screenshots/macos-v8.6-hot.png)
+![红果短剧 9.9.1：发现短剧界面](docs/screenshots/macos-v9.9.1-discover.png)
 
-<p align="center"><sub>macOS 8.6 正式版实拍：热播推荐页面。截图中的片单与热度为截取时的公开榜单内容，会随来源更新。</sub></p>
+<p align="center"><sub>macOS 9.9.1 实拍：发现短剧浏览界面。截图中的短剧与榜单数据来自截取时的页面。</sub></p>
 
 <details>
 <summary>观看 3 分钟功能介绍（基于 1.3，未包含后续更新）</summary>

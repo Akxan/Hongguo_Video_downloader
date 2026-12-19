@@ -1,4 +1,12 @@
-<!-- 8.6 official release; TV and phone remain independent. -->
+<!-- 9.4 released; TV and phone remain independent. -->
+
+9.4 已于 2026-12-14 18:04:24（Asia/Shanghai）正式公开并设 Latest，内部 9.4.0、桌面构建 9.4.1，冻结源码 `9b27b12b0039bbbc777b93a5236f96dc7aa74854`，Release ID `481394833`。本版加入 PR #244 的红果观看进度同步，并修复同步审查发现的问题：关闭／退出时中止在途上传、首播凭证晚到时不漏报且不覆盖本机断点、同步关闭时仍合并云端进度、部分读取不缓存且不误重传。详见 [9.4 记录](docs/release-9.4.md)。
+
+9.3 已于 2026-12-14 11:57（Asia/Shanghai）正式公开并设 Latest，内部 9.3.0、桌面构建 9.3.1，冻结源码 `ae8fd2281d9b40a8458b30f82003d328aa030001`，Release ID `481080166`。本版修复官网搜索缺少 `msToken`、`a_bogus` 导致结果异常（#240），允许官网登录跳转到 `open.douyin.com/platform/oauth/` 完成抖音扫码授权（#241），并集中加固搜索回退、剧集 ID、账号收藏、代理、封面和下载文件核验。四平台由 GitHub Actions 云端构建；Windows 与 Linux 按本轮规则仅构建归档。详见 [9.3 记录](docs/release-9.3.md)。
+
+9.2 已于 2026-12-11 17:20（Asia/Shanghai）正式公开并设 Latest，内部 9.2.0、桌面构建 9.2.1，冻结源码 `bec4ea42a231a38ce427583ec32b26ba010cf796`。本版新增自定义播放源长视频流式播放（#237）与按剧跳过片头／片尾（#238）。Linux 云端验收通过；按本次要求，Windows 仅云端构建归档，未执行下载／播放／安装／升级验收。详见 [9.2 记录](docs/release-9.2.md)。
+
+9.1 已于 2026-12-10 22:05（Asia/Shanghai）正式公开并设 Latest，内部 9.1.0、桌面构建 9.1.1。正式范围与验收边界见 [9.1 记录](docs/release-9.1.md)。
 
 8.0 已于2026-11-23 18:34:11（Asia/Shanghai）正式公开并设Latest，内部8.0.0、桌面构建8.0.1。本轮修复 #179 中 App 播放模型全链路返回空响应时的在线播放与下载恢复，改用官网播放器完整公开兜底片源，并补齐 #178 的弹幕表情显示；23份附件、远端SHA256与Latest入口已核对。实际状态见[8.0记录](docs/release-8.0.md)。
 

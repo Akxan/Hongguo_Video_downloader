@@ -108,7 +108,9 @@ test('SDK helper processes do not inherit proxy credentials', async () => {
         const pending = resolveSdkPlayback('10000000');
         await new Promise(resolve => setImmediate(resolve));
         assert.equal(spawnedCalls[0].opts.env.HTTPS_PROXY, undefined);
-        assert.equal(spawnedCalls[0].opts.env.PATH, process.env.PATH);
+        // Windows names the variable "Path": a plain copy of process.env keeps that spelling.
+        const helperEnv = spawnedCalls[0].opts.env;
+        assert.equal(helperEnv[Object.keys(helperEnv).find(key => key.toUpperCase() === 'PATH')], process.env.PATH);
         finish(children[0]);
         await pending;
 

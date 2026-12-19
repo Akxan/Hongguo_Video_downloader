@@ -71,7 +71,9 @@ function load(platform = 'win32', packaged = false) {
     const h = load('darwin'), ff = h.tool('resources/bin/ffmpeg');
     assert.equal(h.context.resolveFfmpeg('ffmpeg'), ff);
   });
-  await check('Linux packaged builds fall back to runnable system ffmpeg/ffprobe when bundled binary cannot execute', () => {
+  // This case fakes Linux on the host file system with a ':'-separated PATH, which cannot carry a
+  // Windows drive path; npm test runs it on Linux and macOS.
+  if (process.platform !== 'win32') await check('Linux packaged builds fall back to runnable system ffmpeg/ffprobe when bundled binary cannot execute', () => {
     const dir = fs.mkdtempSync(path.join(root, 'linux-case-'));
     const bundledDir = path.join(dir, 'resources', 'bin');
     const systemDir = path.join(dir, 'usr', 'bin');

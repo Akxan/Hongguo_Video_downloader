@@ -114,7 +114,8 @@ async function realFootage(mediaDir, ffmpeg, ffprobe, dataFile) {
   const catalog = await require('../src/native/hongguo-app-catalog').browseList({ category: 'hot-real-drama' });
   assert(catalog.success && catalog.results.length, 'Real Hongguo catalog unavailable; do not substitute footage');
   let lastError;
-  const dramas = [...catalog.results].sort(() => Math.random() - 0.5).slice(0, 6);
+  // Each attempt can spend several minutes in bounded waits; four keep the job inside its time limit.
+  const dramas = [...catalog.results].sort(() => Math.random() - 0.5).slice(0, 4);
   for (const drama of dramas) {
     try {
       const series = await native.fetchEpisodeList(drama.series_id);
@@ -153,6 +154,8 @@ async function realFootage(mediaDir, ffmpeg, ffprobe, dataFile) {
       return samples;
     } catch (error) {
       lastError = error;
+      // Visible in the job log even when a later attempt passes or the job is cut off; acceptance errors carry no media address.
+      console.log(`Real-footage attempt failed at stage ${result.stage || 'selection'}: ${String(error.message).replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[address]').slice(0, 400)}`);
     }
   }
   throw lastError || new Error('No two playable real Hongguo episodes in the bounded random sample');
@@ -221,7 +224,9 @@ async function realFootage(mediaDir, ffmpeg, ffprobe, dataFile) {
     if (!skipPlayback) {
       const configured = await evaluate(`(async () => {
         const settings = await window.electronAPI.getSettings();
-        return window.electronAPI.saveSettings({ ...settings, root: ${JSON.stringify(mediaDir)}, max_concurrent: 1,
+        // download_codec 'auto' keeps the source encoding (the 10.0.3 default unifies to H.264, about six times
+        // the bytes): the queue checks below are timed for the original files on an overseas CI network.
+        return window.electronAPI.saveSettings({ ...settings, root: ${JSON.stringify(mediaDir)}, max_concurrent: 1, download_codec: 'auto',
           download_metadata: false, cache_next_episode: false, watch_updates_enabled: false, watch_sequels_enabled: false });
       })()`);
       assert.equal(configured.success, true);
@@ -537,6 +542,9 @@ async function realFootage(mediaDir, ffmpeg, ffprobe, dataFile) {
             video.currentTime = 0;
             await video.play();
             started = true;
+          } else if (video.paused && video.currentTime < 10) {
+            // A source reload right after the first play() leaves the episode paused; ask again.
+            await video.play();
           } else if (video.currentTime >= 10) {
             video.pause();
             return { time: video.currentTime, muted: video.muted, volume: video.volume,

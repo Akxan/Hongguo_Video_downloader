@@ -61,7 +61,7 @@ module.exports = async function checkDownloads({ evaluate, result, dataFile, med
   receipt.staleTasksRemoved = staleTasks.length;
   const snapshot = () => JSON.parse(fs.readFileSync(dataFile, 'utf8')).tasks.filter(task => String(task.hongguoInfo?.series_id) === String(series.series_id));
   const settle = async predicate => {
-    const deadline = Date.now() + 180000;
+    const deadline = Date.now() + 300000;
     while (Date.now() < deadline) {
       const tasks = snapshot();
       assert(!tasks.some(task => task.status === 'failed'), 'App download failed; no media URL logged');

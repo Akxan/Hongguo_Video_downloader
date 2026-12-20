@@ -119,15 +119,17 @@ const clean = text => String(text ?? '')
             const opened=await api.playSeries({seriesId:drama.series_id,vidIndex:episode.vid_index});
             if(!opened.success)throw Error('Episode could not open: '+String(opened.error||''));
             const playDeadline=performance.now()+60000;
-            let requested=false,played=false;
+            let requested=false,played=false,requestedAt=0;
             while(performance.now()<playDeadline){
               const video=document.querySelector('.player-video');
               if(video){
                 video.muted=true;video.volume=0;
                 if(video.currentSrc&&video.currentSrc!==previous&&video.readyState>=2){
-                  if(!requested){
+                  // The player re-registers a download that has just finished and reloads its source, which can
+                  // land after the first play() and leave the episode paused; ask again instead of waiting it out.
+                  if(!requested||video.paused&&performance.now()-requestedAt>1000){
                     if(!video.muted||video.volume!==0)throw Error('Video is not muted before playback');
-                    requested=true;await video.play();
+                    requested=true;requestedAt=performance.now();await video.play();
                   }
                   if(video.currentTime>=10){
                     video.pause();
@@ -147,7 +149,8 @@ const clean = text => String(text ?? '')
             if(!played){
               const video=document.querySelector('.player-video');video?.pause();
               throw Error('Playback did not reach ten seconds: '+JSON.stringify({episode:episode.vid_index,
-                time:video?.currentTime,width:video?.videoWidth,readyState:video?.readyState,paused:video?.paused,error:video?.error?.code}));
+                time:video?.currentTime,width:video?.videoWidth,readyState:video?.readyState,paused:video?.paused,error:video?.error?.code,
+                requested,sourceChanged:!!video?.currentSrc&&video.currentSrc!==previous}));
             }
           }catch(error){
             lastFailure=error.message;

@@ -80,7 +80,8 @@ jobs:
   windows:
     needs: media
     runs-on: windows-2022
-    timeout-minutes: 25
+    # Build, real two-episode queue (up to four dramas), player checks and three installer runs.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:

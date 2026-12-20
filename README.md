@@ -55,29 +55,37 @@ This project is an unofficial desktop client independently maintained by an indi
 
 ## Download & Install
 
-**Current Release: v8.8** (internal `8.8.0`, desktop build `8.8.1`). This repository includes everything in [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 8.8 and continues it; earlier versions are on the [original release page](https://github.com/jackotom/hongguo-drama/releases).
+**Current Release: v10.0.3** (internal `10.0.3`, desktop build `10.0.4`). This repository includes everything in [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 10.0.3 and continues it. Versions 8.9–10.0.2 were not released separately here; their changes are all part of this release. Earlier versions are on the [original release page](https://github.com/jackotom/hongguo-drama/releases).
 
-Highlights in v9.8:
+What's new (v8.8 → v10.0.3):
 
-- **In-app updates now work on the unsigned macOS builds** (from [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 8.8): after the update ZIP is downloaded and verified, the app replaces itself in Applications and relaunches. The bundle ID, version and CPU architecture are checked first; any mismatch cancels the update and leaves the current app untouched.
-- **Automatic rollback** (this repository): the previous app is kept until the new version opens its main window. If that does not happen within 3 minutes, the new version is closed and the previous one is restored and reopened.
-- Takes effect from v8.8; upgrading from v8.7 or earlier still needs one manual download. Windows and Linux are functionally the same as v8.7. All four platforms are built by GitHub Actions.
+- **Fixes "failed to load episodes" and playback errors**: episode details and playback use a request signature that still works, a new source races several official-app nodes, and a "switch device fingerprint" button helps when a device is rate-limited. v8.8 and earlier can no longer play, so please upgrade.
+- **Downloads**: multi-threaded chunked downloads; a new "unify download codec" setting (H.264 by default; choose Auto to keep the original codec) and automatic quality fallback.
+- **Player and account**: hold Space for 2× speed, lights-off mode, per-drama intro/outro skipping, auto-continue to the next season; SMS login, Likes, Reservations, Messages, a watch-only mode and a one-click playback diagnostics page.
+- **Updates**: the Windows portable build can now update in-app. macOS keeps the in-app update with automatic rollback from v8.8, so a Mac on v8.8 can update from inside the app.
+- **Fixed in this repository**: an episode opened right after it finished downloading sometimes did not autoplay and ignored the play button until it was selected again.
 
-| Platform | v9.8 Assets | Notes |
+Known issues (fixed upstream in 10.0.5 and 10.0.6, to be merged here later):
+
+- On Windows and Linux, do not set "unify download codec" to HEVC (H.265). The bundled transcoder only has an H.264 encoder, so HEVC fails repeatedly; keep H.264 or choose Auto.
+- With the proxy set to "follow system", the in-app update check and the Windows portable update download may fail. Download from the release page instead.
+- After an in-app update, the Windows portable build may not reopen by itself; open it again manually.
+
+| Platform | v10.0.3 Assets | Notes |
 |---|---|---|
-| **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/Hongguo-8.8-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
-| **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/Hongguo-8.8-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
-| **Windows x64** | [Installer](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-win-x64-setup.exe) · [Portable EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-win-x64.exe) · [Portable ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-win-x64.zip) | Cloud build; unsigned EXE |
-| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-linux-x64.AppImage) | Cloud build; mark executable before running |
+| **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/Hongguo-10.0.3-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
+| **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/Hongguo-10.0.3-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
+| **Windows x64** | [Installer](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-win-x64-setup.exe) · [Portable EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-win-x64.exe) · [Portable ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-win-x64.zip) | Cloud build; unsigned EXE |
+| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-linux-x64.AppImage) | Cloud build; mark executable before running |
 
-[v8.8 Release Page](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v8.8) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/SHA256SUMS.txt) · [Exact Source](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-drama-8.8-source.zip).
+[v10.0.3 Release Page](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v10.0.3) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/SHA256SUMS.txt) · [Exact Source](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-drama-10.0.3-source.zip).
 
 > **Android Phone APK / Android TV:** Please download from [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV) (independently maintained).
 
 ### First Launch Tips
 
 > [!WARNING]
-> **macOS (v9.8 is unsigned / unnotarized)**
+> **macOS (v10.0.3 is unsigned / unnotarized)**
 >
 > macOS may report that the app is "damaged" or from an "unidentified developer" on first launch:
 > 1. Open the `.dmg` and drag the app into **Applications**.
@@ -90,7 +98,7 @@ Highlights in v9.8:
 | Platform | First Launch |
 |---|---|
 | **Windows** | If Microsoft Defender SmartScreen warns on the unsigned EXE, click **More info → Run anyway**. |
-| **Linux** | Make the AppImage executable and run it: `chmod +x hongguo-downloader-9.8-linux-x64.AppImage && ./hongguo-downloader-9.8-linux-x64.AppImage` |
+| **Linux** | Make the AppImage executable and run it: `chmod +x hongguo-downloader-10.0.3-linux-x64.AppImage && ./hongguo-downloader-10.0.3-linux-x64.AppImage` |
 
 ## Quick Start
 

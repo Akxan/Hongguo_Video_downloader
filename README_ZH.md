@@ -54,31 +54,39 @@
 
 ## 下载与安装
 
-**当前正式版：8.8**（内部 `8.8.0`，桌面构建 `8.8.1`）。本仓库包含原作者 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 8.8 的全部改动并继续维护；更早版本见[原作者发行页](https://github.com/jackotom/hongguo-drama/releases)。
+**当前正式版：10.0.3**（内部 `10.0.3`，桌面构建 `10.0.4`）。本仓库包含原作者 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 10.0.3 的全部改动并继续维护。本仓库没有单独发行 8.9–10.0.2，这些版本的内容都在本版里；更早版本见[原作者发行页](https://github.com/jackotom/hongguo-drama/releases)。
 
-本次更新内容（9.7 → 9.8）：
+本次更新内容（8.8 → 10.0.3）：
 
-- **Mac 版可以在软件内一键更新了**（同步原作者 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 8.8）：更新包下载并校验后，软件会替换「应用程序」里的旧版本并自动重新打开；替换前核对应用标识、版本号和处理器架构，任何一项不对都会取消，旧版本保持不动。
-- **新增自动回滚**（本仓库）：替换后先保留旧版本，新版本要在 3 分钟内正常打开主界面才算成功，否则自动关闭新版本、换回旧版本并重新打开。
-- 从 v8.8 起生效，本次从 v8.7 或更早版本升级仍需手动下载一次。Windows 与 Linux 版功能与 8.7 相同；四平台均由 GitHub Actions 云端构建。
+- **修复「获取分集失败」和播放报错**：分集详情和播放接口换用仍然可用的签名方式，新增「官方 App 多节点竞速」取源，被限制时可以一键「切换设备指纹」。v8.8 及更早版本现在已经无法播放，请升级。
+- **下载**：改为多线程分块下载；新增「下载编码统一」（默认统一为 H.264，选「自动」可保持原始编码）和「下载画质自动降级」。
+- **播放器与账号**：长按空格 2 倍速、关灯模式、按剧跳过片头片尾、播完自动找下一季；新增手机号短信登录、「我的点赞」「预约」「消息」、纯刷剧模式和一键播放诊断。
+- **更新**：Windows 便携版也能在软件内更新；Mac 版沿用 v8.8 的软件内更新和失败自动回滚，已安装 v8.8 的 Mac 可以直接在软件内更新。
+- **本仓库的修复**：一集刚下载完就打开时，有时不自动播放、点播放也没有反应，需要重新选集才能看。
 
-| 平台 | 9.8 正式附件 | 说明 |
+已知问题（原作者在 10.0.5、10.0.6 才修复，本仓库后续合入）：
+
+- Windows / Linux 不要把「下载编码统一」选成 HEVC（H.265），随包的转码组件只带 H.264 编码器，会反复失败；请保持 H.264 或选「自动」。
+- 代理设置为「跟随系统」时，软件内检查更新和 Windows 便携版的更新下载可能失败，遇到时请到发行页手动下载。
+- Windows 便携版在软件内更新完成后可能不会自动重新打开，手动再打开一次即可。
+
+| 平台 | 10.0.3 正式附件 | 说明 |
 |---|---|---|
-| **Apple 芯片 Mac**（M1–M4，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/Hongguo-8.8-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-mac-arm64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
-| **Intel Mac**（x64，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/Hongguo-8.8-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-mac-x64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
-| **Windows x64** | [安装版](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-win-x64-setup.exe) · [便携 EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-win-x64.exe) · [便携 ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-win-x64.zip) | 云端构建；EXE 未签名 |
-| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-downloader-8.8-linux-x64.AppImage) | 云端构建；赋予执行权限后运行 |
+| **Apple 芯片 Mac**（M1–M4，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/Hongguo-10.0.3-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-mac-arm64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
+| **Intel Mac**（x64，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/Hongguo-10.0.3-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-mac-x64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
+| **Windows x64** | [安装版](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-win-x64-setup.exe) · [便携 EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-win-x64.exe) · [便携 ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-win-x64.zip) | 云端构建；EXE 未签名 |
+| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-linux-x64.AppImage) | 云端构建；赋予执行权限后运行 |
 
-[8.8 发行页](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v8.8) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/SHA256SUMS.txt) · [精确源码](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v8.8/hongguo-drama-8.8-source.zip)。上游部分片源仍可能限流、404、仅预览、空响应或 CDN 超时，不保证所有内容永久可播。
+[10.0.3 发行页](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v10.0.3) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/SHA256SUMS.txt) · [精确源码](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-drama-10.0.3-source.zip)。上游部分片源仍可能限流、404、仅预览、空响应或 CDN 超时，不保证所有内容永久可播。
 
 > **Android手机APK／Android TV版：** 请前往 [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV) 下载。该项目独立维护；版本、兼容性与测试状态以该项目发布页为准，不计入本项目的四平台附件或验收。
 
 ### 首次启动与系统提示
 
 > [!WARNING]
-> **macOS 用户必看（v9.8 为未签名／未公证版）**
+> **macOS 用户必看（v10.0.3 为未签名／未公证版）**
 >
-> v9.8 的 **Apple 芯片（arm64）** 与 **Intel 芯片（x64）** 安装包均为 GitHub Actions 云端构建的**未签名、未公证版本**。首次打开时 macOS 会提示 **「“红果短剧”已损坏，无法打开」** 或 **「无法验证开发者」**，这并不代表文件真的损坏。
+> v10.0.3 的 **Apple 芯片（arm64）** 与 **Intel 芯片（x64）** 安装包均为 GitHub Actions 云端构建的**未签名、未公证版本**。首次打开时 macOS 会提示 **「“红果短剧”已损坏，无法打开」** 或 **「无法验证开发者」**，这并不代表文件真的损坏。
 >
 > 1. 打开下载的 `.dmg`，将 **红果短剧.app** 拖入 **应用程序（Applications）**。
 > 2. 打开 **终端（Terminal）**，执行：
@@ -90,7 +98,7 @@
 | 平台 | 首次启动方式 |
 | --- | --- |
 | **Windows** | 安装版与便携版 EXE 均未签名；如遇 Microsoft Defender SmartScreen 蓝色拦截弹窗，点击 **「更多信息」→「仍要运行」** 即可。 |
-| **Linux** | 给 AppImage 添加可执行权限后运行：`chmod +x hongguo-downloader-9.8-linux-x64.AppImage && ./hongguo-downloader-9.8-linux-x64.AppImage` |
+| **Linux** | 给 AppImage 添加可执行权限后运行：`chmod +x hongguo-downloader-10.0.3-linux-x64.AppImage && ./hongguo-downloader-10.0.3-linux-x64.AppImage` |
 
 ## 快速上手
 
@@ -284,7 +292,7 @@ https://github.com/user-attachments/assets/b95f4f60-b57c-495f-a30e-62ac2b0bda11
 
 ### 怎样在应用内更新？
 
-先手动安装一次最新版。之后，Mac 与 Windows 安装版发现新版时可点击下载，完成后再点击重启安装；Windows 便携版仍通过发行页手动下载。软件不会强制更新，也不会因为普通退出而自动安装已下载的版本。关闭提醒或自动检测后，旧版仍可继续使用；来源服务变化仍可能影响功能。
+先手动安装一次最新版。之后，Mac 与 Windows 安装版发现新版时可点击下载，完成后再点击重启安装；Windows 便携版从 10.0.3 起也能在软件内下载并原地替换，替换后如果没有自动重新打开，手动再打开一次。软件不会强制更新，也不会因为普通退出而自动安装已下载的版本。关闭提醒或自动检测后，旧版仍可继续使用；来源服务变化仍可能影响功能。
 
 ### Windows 下载新版后，为什么仍显示旧版本？
 

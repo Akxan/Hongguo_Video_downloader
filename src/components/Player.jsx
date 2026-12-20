@@ -1046,10 +1046,14 @@ function Player({ target, onNavigate, onSeriesSelected, onFloatingChange, active
       const updates = progressPatches;
       progressPatches = new Map();
       setDetail(previous => {
-        if (!previous?.episodes.some(ep => updates.has(ep.taskId))) return previous;
+        // A patch queued just before a task finished can arrive after the reload that already shows the
+        // episode completed. Applying it would turn the finished episode back into a downloading one,
+        // so the player refuses to start it; a real re-download reaches here through the next reload.
+        const pending = ep => updates.has(ep.taskId) && ep.status !== 'completed';
+        if (!previous?.episodes.some(pending)) return previous;
         return {
           ...previous,
-          episodes: previous.episodes.map(ep => updates.has(ep.taskId)
+          episodes: previous.episodes.map(ep => pending(ep)
             ? { ...ep, status: 'downloading', progress: updates.get(ep.taskId), retryAt: null } : ep),
         };
       });

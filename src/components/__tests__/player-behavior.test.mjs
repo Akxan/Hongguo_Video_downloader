@@ -445,6 +445,33 @@ test('software decode ends the buffering overlay on metadata and stays paused', 
   page.unmount();
 });
 
+test('a late progress event never turns a finished episode back into a downloading one', async () => {
+  let progress;
+  const page = mountPlayer({ active: true, target: { seriesId: 's1', vidIndex: 1, autoplay: true } }, { api: playerApi({
+    getSeriesEpisodes: async () => ({ success: true, data: {
+      series_id: 's1', series_title: '剧', total: 2, completedCount: 1,
+      episodes: [
+        { vid: 'v1', vid_index: 1, status: 'completed', fileUrl: 'hongguo-local://f/token', locked: false, taskId: 't1' },
+        { vid: 'v2', vid_index: 2, status: 'pending', locked: false, taskId: 't2' },
+      ],
+    } }),
+    onDownloadProgress: handler => { progress = handler; return () => {}; },
+  }) });
+  await tick(); await tick();
+  page.render(); page.render();
+  const shownProgress = () => page.findAll(node => node.props?.className === 'ep-progress').map(node => node.props.style.width);
+  assert.equal(page.video().props['aria-busy'], false, 'the finished episode is ready to play');
+  assert.deepEqual(shownProgress(), []);
+  // The last progress event of episode 1 is still queued when the reload already reports it completed.
+  progress({ id: 't1', progress: 99 });
+  progress({ id: 't2', progress: 40 });
+  await new Promise(resolve => setTimeout(resolve, 260));
+  page.render();
+  assert.equal(page.video().props['aria-busy'], false, 'the finished episode stays playable');
+  assert.deepEqual(shownProgress(), ['40%'], 'only the unfinished episode shows download progress');
+  page.unmount();
+});
+
 test('a saved decoder position is not overwritten by the parent cleanup after destroy', async () => {
   const saved = [];
   const page = mountPlayer({ active: true, target: { seriesId: 's1', vidIndex: 1, autoplay: true } },

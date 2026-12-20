@@ -75,9 +75,13 @@ function safeDownloadFailure(value) {
     })()`);
     assert.equal(assets.player, 'function'); assert.equal(assets.wasm, true);
     result.checks.push(`AppImage launches its UI and reports ${pkg.version}; packaged CPU player and HEVC Wasm load`);
-    // Keep all real downloads inside this disposable profile's media directory.
+    // Keep all real downloads inside this disposable profile's media directory. download_codec 'auto' keeps the
+    // file in the encoding the source serves: the 10.0.3 default re-encodes every download to H.264 before the
+    // task reports completed, which on this two-core runner took between 51 s and more than two minutes an
+    // episode, and it would hand the CPU player an H.264 file where this check is here for its HEVC path.
     assert.equal((await cdp.evaluate(`(async()=>{const settings=await window.electronAPI.getSettings();
-      return window.electronAPI.saveSettings({...settings,root:${JSON.stringify(path.join(temp,'media'))}});})()`)).success,true);
+      return window.electronAPI.saveSettings({...settings,root:${JSON.stringify(path.join(temp,'media'))},download_codec:'auto'});})()`)).success,true);
+    result.downloadCodec = 'auto';
     result.realPlayback = await cdp.evaluate(`(async()=>{
       window.__hongguoRealDownloadFailure=null;
       const api=window.electronAPI;
@@ -113,11 +117,12 @@ function safeDownloadFailure(value) {
             const queued=await api.downloadSingleEpisode(drama.series_id,episode.vid_index,'auto');
             if(!queued.success)throw Error('Real Hongguo download submission failed');
             attempt.stage='download';
-            const deadline=performance.now()+120000;
-            let downloaded;
+            const deadline=performance.now()+180000;
+            let downloaded,lastTask;
             while(performance.now()<deadline){
               const tasks=await api.getDownloadTasks();
               const task=tasks.find(item=>String(item.hongguoInfo?.vid)===String(episode.vid));
+              lastTask=task;
               if(task?.status==='completed'&&task.receivedBytes>0){downloaded=task;break;}
               if(task&&['failed','stopped'].includes(task.status)){
                 window.__hongguoRealDownloadFailure={seriesId:String(drama.series_id),title:drama.series_title,
@@ -126,7 +131,12 @@ function safeDownloadFailure(value) {
               }
               await new Promise(resolve=>setTimeout(resolve,200));
             }
-            if(!downloaded)throw Error('Real complete download timed out');
+            if(!downloaded){
+              // Where the task stood when time ran out: still fetching, re-encoding, or waiting to retry.
+              attempt.task=lastTask?{status:lastTask.status,progress:lastTask.progress,bytes:lastTask.receivedBytes,
+                notice:safe(lastTask.qualityNotice||''),error:safe(lastTask.error||'')}:null;
+              throw Error('Real complete download timed out');
+            }
             attempt.downloadSeconds=Math.round((performance.now()-attemptStarted)/1000);
             attempt.bytes=downloaded.receivedBytes;attempt.quality=downloaded.actualQuality;
             attempt.stage='open';
@@ -210,7 +220,7 @@ function safeDownloadFailure(value) {
         }
       }
       throw Error('No two playable real episodes in '+dramas.length+' drama(s): '+lastFailure);
-    })()`, 660000);
+    })()`, 780000);
     assert.equal(result.realPlayback.states.length, 2);
     console.log('Real playback attempts: ' + JSON.stringify(result.realPlayback.attempts));
     result.checks.push('Real Hongguo episodes ' + result.realPlayback.states.map(item => item.episode).join(' and ')

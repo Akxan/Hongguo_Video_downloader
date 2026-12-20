@@ -79,8 +79,9 @@ const clean = text => String(text ?? '')
       const api=window.electronAPI;
       // Like the Linux check: HONGGUO_ACCEPTANCE_SERIES_ID / _EPISODES pin one drama; the default is a random trending one.
       const fixedSeries=${JSON.stringify(process.env.HONGGUO_ACCEPTANCE_SERIES_ID || '')};
-      const fixedEpisodes=${JSON.stringify(process.env.HONGGUO_ACCEPTANCE_EPISODES || '')}
-        .split(',').map(Number).filter(Number.isInteger);
+      // An unset variable must mean "no pinned episodes": Number('') is 0, which would pin a nonexistent episode 0.
+      const fixedEpisodes=${JSON.stringify((process.env.HONGGUO_ACCEPTANCE_EPISODES || '').split(',')
+        .map(value => Number(value.trim())).filter(value => Number.isInteger(value) && value > 0))};
       const catalog=fixedSeries?{success:true,results:[{series_id:fixedSeries,series_title:'Release acceptance'}]}
         :await api.browseList({source:'hongguo',category:'hot-real-drama'});
       if(!catalog.success||!catalog.results?.length)throw Error('Real Hongguo catalog unavailable: '+String(catalog.error||''));

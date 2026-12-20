@@ -75,8 +75,12 @@ async function keyHandoff(key, code, expectedSource) {
     const result = window.__keyHandoff;
     const keydown = event => { if (event.key === result.key) result.trusted = event.isTrusted; };
     const ended = () => { result.ended = true; };
+    // Since 9.1 the player hands over from the pause event that carries video.ended, and loading the next
+    // episode cancels the queued ended event; a capturing listener runs before the player's own.
+    const endedPause = () => { if (video.ended) result.ended = true; };
     window.addEventListener('keydown', keydown, true);
     video.addEventListener('ended', ended);
+    video.addEventListener('pause', endedPause, true);
     window.__keyHandoffDone = (async () => {
       const deadline = performance.now() + 8000;
       try {
@@ -95,6 +99,7 @@ async function keyHandoff(key, code, expectedSource) {
       } finally {
         window.removeEventListener('keydown', keydown, true);
         video.removeEventListener('ended', ended);
+        video.removeEventListener('pause', endedPause, true);
       }
     })();
     return true;
@@ -332,7 +337,7 @@ async function realFootage(mediaDir, ffmpeg, ffprobe, dataFile) {
       for (let i = 0; i < 100; i++) { if (await check()) return; await new Promise(r => setTimeout(r, 50)); }
       throw new Error('Download quality settings UI did not reach the expected state');
     };
-    [...document.querySelectorAll('.sidebar-item')].find(b => b.textContent.trim() === '设置').click();
+    [...document.querySelectorAll('.sidebar-item')].find(b => b.textContent.trim() === '软件设置').click();
     await waitFor(() => document.querySelector('#default-download-quality'));
     const select = document.querySelector('#default-download-quality');
     const initial = select.value;
@@ -470,7 +475,10 @@ async function realFootage(mediaDir, ffmpeg, ffprobe, dataFile) {
     });
     const result = { ended: false, sourceChanged: false, nextPlaying: false, frames: 0, visibleFrames: 0, fullscreenLost: false };
     const ended = () => { result.ended = true; };
+    // The natural end reaches the player through the pause event that carries video.ended (see keyHandoff).
+    const endedPause = () => { if (video.ended) result.ended = true; };
     video.addEventListener('ended', ended, { once: true });
+    video.addEventListener('pause', endedPause, true);
     // Seeking near the end lets the real media ended event drive Player's automatic next-episode path.
     video.currentTime = video.duration - 0.3;
     const deadline = performance.now() + 8000;
@@ -486,7 +494,7 @@ async function realFootage(mediaDir, ffmpeg, ffprobe, dataFile) {
       }
       result.source = video.currentSrc;
       return result;
-    } finally { video.removeEventListener('ended', ended); }
+    } finally { video.removeEventListener('ended', ended); video.removeEventListener('pause', endedPause, true); }
   })()`);
   assert(automaticHandoff.ended && automaticHandoff.sourceChanged && automaticHandoff.nextPlaying, JSON.stringify(automaticHandoff));
   assert(automaticHandoff.frames > 0 && automaticHandoff.visibleFrames === 0 && !automaticHandoff.fullscreenLost, 'Automatic next episode must keep fullscreen controls hidden: ' + JSON.stringify(automaticHandoff));

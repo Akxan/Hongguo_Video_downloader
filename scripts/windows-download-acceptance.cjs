@@ -177,7 +177,8 @@ module.exports = async function checkDownloads({ evaluate, result, dataFile, med
       return true;
     })()`);
     let state;
-    const deadline = Date.now() + 180000;
+    // A full 1080p episode on the runner's CPU fallback: one drama took more than 180 s where the next one passed.
+    const deadline = Date.now() + 300000;
     while (Date.now() < deadline) {
       state = await api('({ done: window.__fastConversionTrial.done, result: window.__fastConversionTrial.result, notices: window.__fastConversionTrial.notices })');
       if (state.done) break;
@@ -185,7 +186,7 @@ module.exports = async function checkDownloads({ evaluate, result, dataFile, med
     }
     if (!state?.done) {
       await api(`(() => { window.electronAPI.cancelTranscodeForPlayback(${JSON.stringify(request)}).catch(() => {}); return true; })()`);
-      throw new Error('Actual App high-performance conversion exceeded 180 seconds; cancellation requested');
+      throw new Error('Actual App high-performance conversion exceeded 300 seconds; cancellation requested');
     }
     const actual = assertFastTrial(state.result, state.notices);
     const converted = path.join(path.dirname(dataFile), 'compat-cache', `${request.seriesId}_${String(request.vidIndex).padStart(3, '0')}.mp4`);

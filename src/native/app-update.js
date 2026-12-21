@@ -1,4 +1,7 @@
 const RELEASES_URL = 'https://github.com/Akxan/Hongguo_Video_downloader/releases';
+// This repository has no separate download site or mirror, so the manual-download entry stays on its own
+// release page and never sends users to another distribution.
+const DOWNLOAD_PAGE_URL = `${RELEASES_URL}/latest`;
 
 function versionParts(value) {
   const match = /^v?(\d+)\.(\d+)(?:\.(\d+))?$/.exec(String(value || ''));
@@ -20,4 +23,4 @@ function availableRelease(data, currentVersion) {
   };
 }
 
-module.exports = { availableRelease };
+module.exports = { availableRelease, DOWNLOAD_PAGE_URL };

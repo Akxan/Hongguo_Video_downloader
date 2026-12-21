@@ -54,39 +54,40 @@
 
 ## 下载与安装
 
-**当前正式版：10.0.3**（内部 `10.0.3`，桌面构建 `10.0.4`）。本仓库包含原作者 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 10.0.3 的全部改动并继续维护。本仓库没有单独发行 8.9–10.0.2，这些版本的内容都在本版里；更早版本见[原作者发行页](https://github.com/jackotom/hongguo-drama/releases)。
+**当前正式版：10.0.8**（内部 `10.0.8`，桌面构建 `10.0.9`）。本仓库包含原作者 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 10.0.8 的全部改动并继续维护；更早版本见[原作者发行页](https://github.com/jackotom/hongguo-drama/releases)。
 
-本次更新内容（8.8 → 10.0.3）：
+本次更新内容（10.0.3 → 10.0.8）：
 
-- **修复「获取分集失败」和播放报错**：分集详情和播放接口换用仍然可用的签名方式，新增「官方 App 多节点竞速」取源，被限制时可以一键「切换设备指纹」。v8.8 及更早版本现在已经无法播放，请升级。
-- **下载**：改为多线程分块下载；新增「下载编码统一」（默认统一为 H.264，选「自动」可保持原始编码）和「下载画质自动降级」。
-- **播放器与账号**：长按空格 2 倍速、关灯模式、按剧跳过片头片尾、播完自动找下一季；新增手机号短信登录、「我的点赞」「预约」「消息」、纯刷剧模式和一键播放诊断。
-- **更新**：Windows 便携版也能在软件内更新；Mac 版沿用 v8.8 的软件内更新和失败自动回滚，已安装 v8.8 的 Mac 可以直接在软件内更新。
-- **本仓库的修复**：一集刚下载完就打开时，有时不自动播放、点播放也没有反应，需要重新选集才能看。
+- **修复 10.0.3 的三个已知问题**：Windows / Linux 选「统一 HEVC」不再反复失败，改为直接提示换用「统一 H.264」或关闭编码统一；代理设为「跟随系统」时，软件内检查更新和 Windows 便携版的更新下载恢复正常；Windows 便携版在软件内更新后会自动重新打开。
+- **下载**：下载管理页顶部新增「编码统一」开关，关闭后直接下载原始编码；新增「最大并发编码数」设置（1–8，默认 1）。
+- **观看记录与账号**：观看记录新增搜索和「待观看」筛选；「红果账号 → 观看记录」可以单条或批量删除云端记录；修复官方 App 里已删掉的记录仍然显示。
+- **沉浸刷剧**：点击作品名称，右侧展开「剧集详情」，可以看评分、简介和剧评。
+- **取源**：内置设备指纹从 6 个增加到 26 个。
 
-已知问题（原作者在 10.0.5、10.0.6 才修复，本仓库后续合入）：
+从 10.0.3 升级：Mac 版可以直接在软件内更新。代理设为「跟随系统」的 10.0.3 可能检查不到更新，请手动下载这一次；Windows 便携版 10.0.3 在软件内更新后如果没有自动重新打开，手动再打开一次。
 
-- Windows / Linux 不要把「下载编码统一」选成 HEVC（H.265），随包的转码组件只带 H.264 编码器，会反复失败；请保持 H.264 或选「自动」。
-- 代理设置为「跟随系统」时，软件内检查更新和 Windows 便携版的更新下载可能失败，遇到时请到发行页手动下载。
-- Windows 便携版在软件内更新完成后可能不会自动重新打开，手动再打开一次即可。
+已知问题（原作者在 10.1 才修复，本仓库后续合入）：
 
-| 平台 | 10.0.3 正式附件 | 说明 |
+- 删除云端观看记录后，如果云端只返回了一部分记录，可能提示「已删除」但实际没有删掉，删除后请刷新确认。
+- 退出账号后，「我的点赞」「预约」「消息」列表和红点可能没有清空。
+
+| 平台 | 10.0.8 正式附件 | 说明 |
 |---|---|---|
-| **Apple 芯片 Mac**（M1–M4，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/Hongguo-10.0.3-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-mac-arm64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
-| **Intel Mac**（x64，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/Hongguo-10.0.3-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-mac-x64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
-| **Windows x64** | [安装版](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-win-x64-setup.exe) · [便携 EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-win-x64.exe) · [便携 ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-win-x64.zip) | 云端构建；EXE 未签名 |
-| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-linux-x64.AppImage) | 云端构建；赋予执行权限后运行 |
+| **Apple 芯片 Mac**（M1–M4，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/Hongguo-10.0.8-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-mac-arm64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
+| **Intel Mac**（x64，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/Hongguo-10.0.8-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-mac-x64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
+| **Windows x64** | [安装版](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-win-x64-setup.exe) · [便携 EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-win-x64.exe) · [便携 ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-win-x64.zip) | 云端构建；EXE 未签名 |
+| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-linux-x64.AppImage) | 云端构建；赋予执行权限后运行 |
 
-[10.0.3 发行页](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v10.0.3) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/SHA256SUMS.txt) · [精确源码](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-drama-10.0.3-source.zip)。上游部分片源仍可能限流、404、仅预览、空响应或 CDN 超时，不保证所有内容永久可播。
+[10.0.8 发行页](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v10.0.8) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/SHA256SUMS.txt) · [精确源码](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-drama-10.0.8-source.zip)。上游部分片源仍可能限流、404、仅预览、空响应或 CDN 超时，不保证所有内容永久可播。
 
 > **Android手机APK／Android TV版：** 请前往 [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV) 下载。该项目独立维护；版本、兼容性与测试状态以该项目发布页为准，不计入本项目的四平台附件或验收。
 
 ### 首次启动与系统提示
 
 > [!WARNING]
-> **macOS 用户必看（v10.0.3 为未签名／未公证版）**
+> **macOS 用户必看（v10.0.8 为未签名／未公证版）**
 >
-> v10.0.3 的 **Apple 芯片（arm64）** 与 **Intel 芯片（x64）** 安装包均为 GitHub Actions 云端构建的**未签名、未公证版本**。首次打开时 macOS 会提示 **「“红果短剧”已损坏，无法打开」** 或 **「无法验证开发者」**，这并不代表文件真的损坏。
+> v10.0.8 的 **Apple 芯片（arm64）** 与 **Intel 芯片（x64）** 安装包均为 GitHub Actions 云端构建的**未签名、未公证版本**。首次打开时 macOS 会提示 **「“红果短剧”已损坏，无法打开」** 或 **「无法验证开发者」**，这并不代表文件真的损坏。
 >
 > 1. 打开下载的 `.dmg`，将 **红果短剧.app** 拖入 **应用程序（Applications）**。
 > 2. 打开 **终端（Terminal）**，执行：
@@ -98,7 +99,7 @@
 | 平台 | 首次启动方式 |
 | --- | --- |
 | **Windows** | 安装版与便携版 EXE 均未签名；如遇 Microsoft Defender SmartScreen 蓝色拦截弹窗，点击 **「更多信息」→「仍要运行」** 即可。 |
-| **Linux** | 给 AppImage 添加可执行权限后运行：`chmod +x hongguo-downloader-10.0.3-linux-x64.AppImage && ./hongguo-downloader-10.0.3-linux-x64.AppImage` |
+| **Linux** | 给 AppImage 添加可执行权限后运行：`chmod +x hongguo-downloader-10.0.8-linux-x64.AppImage && ./hongguo-downloader-10.0.8-linux-x64.AppImage` |
 
 ## 快速上手
 
@@ -222,7 +223,7 @@
 - **提醒开关**：分别控制新集检查、疑似续作、系统通知和自动检测软件更新。
 - **软件更新提示**：默认开启；启动及运行期间每 6 小时检查 GitHub 正式新版。右上角提醒可关闭，也可取消自动检测并保存；网络失败不阻止使用旧版。
 - Mac 与 Windows 安装版可从更新提醒下载新版，查看进度，下载完成后点击重启安装；也可从设置中检查更新。不经点击，不自动下载或在退出时安装。
-- Windows 便携版使用官方下载页入口，退出后手动替换；更新失败不会要求清空原资料。所有版本均保留发行页入口，不强制升级。
+- Windows 便携版从 10.0.3 起也可在软件内下载并原地替换，替换失败会恢复旧文件；更新失败不会要求清空原资料。所有版本均保留发行页入口，不强制升级。
 
 ### 9. 外观、收藏与评论
 

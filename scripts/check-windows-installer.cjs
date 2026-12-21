@@ -9,10 +9,10 @@ const setupName = `hongguo-downloader-${releaseVersion}-win-x64-setup.exe`;
 // The original author keeps deleting older releases (1.80 on 2026-12-07, then everything before 10.0),
 // so upgrades are verified from this repository's own previous installer, which is what its users run.
 const previousRelease = {
-  version: '10.0.3',
-  url: 'https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.3/hongguo-downloader-10.0.3-win-x64-setup.exe',
-  // GitHub release asset 910581318; digest matches both the release API and the release SHA256SUMS.txt.
-  sha256: '5d9cd372ccc9c68c3c874257e7d044f45fb725519d843654ea9dc04317b03528',
+  version: '10.0.8',
+  url: 'https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-win-x64-setup.exe',
+  // GitHub release asset 915132339; digest matches both the release API and the release SHA256SUMS.txt.
+  sha256: '23e4d7c7b616b08cd7143cc1b2f6bcc8dde671e75fccdb903cfdb2ef475f64d3',
 };
 
 function checkConfig() {

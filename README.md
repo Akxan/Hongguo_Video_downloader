@@ -55,38 +55,32 @@ This project is an unofficial desktop client independently maintained by an indi
 
 ## Download & Install
 
-**Current Release: v10.0.8** (internal `10.0.8`, desktop build `10.0.9`). This repository includes everything in [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 10.0.8 and continues it. Earlier versions are on the [original release page](https://github.com/jackotom/hongguo-drama/releases).
+**Current Release: v10.1** (internal `10.1.0`, desktop build `10.1.1`). This repository includes the changes of [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 10.1 and continues it (except the original author's download-site entry, see below). Earlier versions are on the [original release page](https://github.com/jackotom/hongguo-drama/releases).
 
-What's new (v10.0.3 → v10.0.8):
+What's new (v10.0.8 → v10.1):
 
-- **Fixes the three known issues of v10.0.3**: choosing "unify to HEVC" on Windows or Linux no longer fails repeatedly and instead tells you to switch to H.264 or turn unification off; with the proxy set to "follow system", the in-app update check and the Windows portable update download work again; the Windows portable build reopens by itself after an in-app update.
-- **Downloads**: a "unify codec" switch at the top of the download manager (off means the original codec is kept), and a new "maximum concurrent encodes" setting (1–8, default 1).
-- **Watch history and account**: search and a "to watch" filter in watch history; cloud watch history can be deleted one by one or in bulk; entries already deleted in the official app no longer show up.
-- **Immersive feed**: click a title to open a details panel with rating, synopsis and reviews.
-- **Sources**: the built-in device fingerprints grew from 6 to 26.
+- **Fixes the two known issues of v10.0.8**: deleting cloud watch history no longer reports success by mistake. When the cloud returns only part of the list and the deletion cannot be confirmed, the app says so and keeps your selection so you can retry. Signing out now clears the Likes, Reservations and Messages lists and their badges.
+- **Watch progress sync**: fixes errors and lost pending progress when a record was deleted or sync was toggled while progress was being uploaded in the background.
+- **Other**: episodes with abnormal numbering no longer appear in watch history and favorites; cancelling a reservation is protected against double clicks; the update check shows the current version when you are already up to date.
+- **One difference from the original**: upstream 10.0.9 added an "official site / mirror" download button to the update dialog that points to the original author's own download site. This repository does not include it; manual downloads only go to this repository's release page.
 
-Upgrading from v10.0.3: Macs can update from inside the app. A v10.0.3 with the proxy set to "follow system" may not see the update, so download it manually this once. If a v10.0.3 Windows portable build does not reopen after its in-app update, open it again manually.
+Upgrading from an older version: Macs (v8.8 and later) can update from inside the app. If you are still on v10.0.3: with the proxy set to "follow system" it may not see the update, so download it manually this once; if the Windows portable build does not reopen after its in-app update, open it again manually.
 
-Known issues (fixed upstream in 10.1, to be merged here later):
-
-- After deleting cloud watch history, the app may report success although the entry is still there when the cloud returned only part of the list. Refresh to confirm.
-- After signing out, the Likes, Reservations and Messages lists and their badges may not be cleared.
-
-| Platform | v10.0.8 Assets | Notes |
+| Platform | v10.1 Assets | Notes |
 |---|---|---|
-| **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/Hongguo-10.0.8-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
-| **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/Hongguo-10.0.8-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
-| **Windows x64** | [Installer](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-win-x64-setup.exe) · [Portable EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-win-x64.exe) · [Portable ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-win-x64.zip) | Cloud build; unsigned EXE |
-| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-downloader-10.0.8-linux-x64.AppImage) | Cloud build; mark executable before running |
+| **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/Hongguo-10.1-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
+| **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/Hongguo-10.1-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
+| **Windows x64** | [Installer](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-win-x64-setup.exe) · [Portable EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-win-x64.exe) · [Portable ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-win-x64.zip) | Cloud build; unsigned EXE |
+| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-linux-x64.AppImage) | Cloud build; mark executable before running |
 
-[v10.0.8 Release Page](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v10.0.8) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/SHA256SUMS.txt) · [Exact Source](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.0.8/hongguo-drama-10.0.8-source.zip).
+[v10.1 Release Page](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v10.1) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/SHA256SUMS.txt) · [Exact Source](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-drama-10.1-source.zip).
 
 > **Android Phone APK / Android TV:** Please download from [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV) (independently maintained).
 
 ### First Launch Tips
 
 > [!WARNING]
-> **macOS (v10.0.8 is unsigned / unnotarized)**
+> **macOS (v10.1 is unsigned / unnotarized)**
 >
 > macOS may report that the app is "damaged" or from an "unidentified developer" on first launch:
 > 1. Open the `.dmg` and drag the app into **Applications**.
@@ -99,7 +93,7 @@ Known issues (fixed upstream in 10.1, to be merged here later):
 | Platform | First Launch |
 |---|---|
 | **Windows** | If Microsoft Defender SmartScreen warns on the unsigned EXE, click **More info → Run anyway**. |
-| **Linux** | Make the AppImage executable and run it: `chmod +x hongguo-downloader-10.0.8-linux-x64.AppImage && ./hongguo-downloader-10.0.8-linux-x64.AppImage` |
+| **Linux** | Make the AppImage executable and run it: `chmod +x hongguo-downloader-10.1-linux-x64.AppImage && ./hongguo-downloader-10.1-linux-x64.AppImage` |
 
 ## Quick Start
 

@@ -109,3 +109,19 @@ test('the portable updater downloads and verifies from this repository\'s GitHub
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('the interface has no entry that opens the original author\'s website', () => {
+  // Upstream's strategy center has buttons that open its website, which is also its download site for upstream's
+  // own packages. This repository leaves them out; importing by link or JSON and uploading stay available.
+  const componentsDir = path.join(__dirname, '..', 'components');
+  const offenders = [];
+  for (const name of fs.readdirSync(componentsDir)) {
+    if (!/\.jsx$/.test(name)) continue;
+    const text = fs.readFileSync(path.join(componentsDir, name), 'utf8');
+    // The AI settings keep the hub address once, as the default of the strategy-sharing API setting. Nothing opens it.
+    const allowedMentions = name === 'AiEngineSettings.jsx' ? 1 : 0;
+    const mentions = (text.match(/jaoktom\.cv/g) || []).length;
+    if (mentions > allowedMentions || text.includes('#strategies')) offenders.push(name);
+  }
+  assert.deepEqual(offenders, []);
+});

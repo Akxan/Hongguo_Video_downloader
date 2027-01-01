@@ -2,13 +2,12 @@ import { t, useLanguage } from '../i18n';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown, RefreshCw, Shield, Upload, Download, Check, AlertCircle, Copy, X,
-  Edit3, ExternalLink, Trash2, Sparkles,
+  Edit3, Trash2, Sparkles,
 } from './icons';
 import './SourcePackSettings.css';
 
 const DEFAULT_SOURCE_ORDER = ['app_race', 'app', 'web'];
 const DEFAULT_DISABLED_SOURCES = [];
-const DEFAULT_HUB_URL = 'https://jaoktom.cv/';
 
 const OVERRIDE_SOURCE_LABELS = {
   'ai-heal': 'AI 自愈',
@@ -118,7 +117,6 @@ export default function SourcePackSettings() {
   const [uploadBusy, setUploadBusy] = useState('');
   const uploadCheckSeq = useRef(0);
 
-  const hubUrl = workspace?.hubUrl ? `${String(workspace.hubUrl).replace(/\/+$/, '')}/` : DEFAULT_HUB_URL;
 
   const refreshWorkspace = async () => {
     if (!api?.strategyGetWorkspace) return null;
@@ -131,16 +129,6 @@ export default function SourcePackSettings() {
       }
     } catch {}
     return null;
-  };
-
-  const openOfficialHub = async () => {
-    const targetUrl = `${hubUrl.replace(/\/+$/, '')}/#strategies`;
-    if (api?.openExternalUrl) {
-      const res = await api.openExternalUrl(targetUrl);
-      if (res && !res.success && res.error) setError(res.error);
-    } else {
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-    }
   };
 
   const openIncomingDraft = (draft) => {
@@ -1002,13 +990,6 @@ export default function SourcePackSettings() {
               <span className="diag-tool-action">{t('上传')}</span>
             </button>
           )}
-          <button type="button" className="diag-tool-card" disabled={!!busy} onClick={openOfficialHub}>
-            <span className="diag-tool-copy">
-              <strong className="source-hub-card-title"><ExternalLink size={14} />{t('官网策略中心')}</strong>
-              <small>{t('前往 {0} 浏览最新社区策略与一键导入链接', [hubUrl.replace(/^https?:\/\/|\/+$/g, '')])}</small>
-            </span>
-            <span className="diag-tool-action">{t('前往')}</span>
-          </button>
         </div>
       </div>
     )}
@@ -1201,14 +1182,6 @@ export default function SourcePackSettings() {
             </button>
           </div>
           <div className="proxy-modal-body">
-            <div className="strategy-hub-link-bar">
-              <span>{t('前往官网查看或获取社区分享的取源策略与一键导入链接：')}</span>
-              <button type="button" className="btn btn-outline btn-sm" onClick={openOfficialHub}>
-                <ExternalLink size={13} />
-                {t('前往官网 ({0})', [hubUrl.replace(/^https?:\/\/|\/+$/g, '')])}
-              </button>
-            </div>
-
             {!importDraft && (
               <>
                 <p className="settings-hint">
@@ -1323,10 +1296,6 @@ export default function SourcePackSettings() {
             <div className="proxy-modal-body">
               <div className="strategy-hub-link-bar">
                 <span>{t('将通过白名单校验与沙盒实测的脱敏路由分享到官网供他人使用，绝不含账号、Cookie、代理密码或设备标识。')}</span>
-                <button type="button" className="btn btn-outline btn-sm" onClick={openOfficialHub}>
-                  <ExternalLink size={13} />
-                  {t('打开官网')}
-                </button>
               </div>
 
               <div className="ai-field">

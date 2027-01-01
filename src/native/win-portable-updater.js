@@ -2139,7 +2139,7 @@ function createWinPortableUpdater({
         }
         update({
           status: 'error',
-          error: '无法启动便携版替换脚本（可能被系统或安全软件拦截），当前版本仍可使用，请临时放行后重试或前往官网手动覆盖。',
+          error: '无法启动便携版替换脚本（可能被系统或安全软件拦截），当前版本仍可使用，请临时放行后重试，或到发行页下载后手动覆盖。',
         });
       } catch (err) {
         await bridge?.dispose();

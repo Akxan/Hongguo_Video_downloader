@@ -125,3 +125,13 @@ test('the interface has no entry that opens the original author\'s website', () 
   }
   assert.deepEqual(offenders, []);
 });
+
+test('no message sends users to a website other than this repository\'s release page for a manual download', () => {
+  // Upstream's portable updater told users to overwrite manually "from the official website", meaning upstream's
+  // download site. This repository's only download entry is its GitHub release page.
+  const nativeDir = __dirname;
+  const offenders = fs.readdirSync(nativeDir)
+    .filter(name => /\.js$/.test(name))
+    .filter(name => /前往官网|官网下载|官网手动/.test(fs.readFileSync(path.join(nativeDir, name), 'utf8')));
+  assert.deepEqual(offenders, []);
+});

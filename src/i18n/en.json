@@ -3728,7 +3728,7 @@
   "便携版更新包校验失败，请重新下载。": "The portable update package failed verification. Download it again.",
   "便携版更新包路径异常，已取消安装。": "Abnormal path in the portable update package. Installation canceled.",
   "便携版更新包解压后缺少必要文件，已取消安装。": "Required files are missing after extracting the portable update package. Installation canceled.",
-  "无法启动便携版替换脚本（可能被系统或安全软件拦截），当前版本仍可使用，请临时放行后重试或前往官网手动覆盖。": "Cannot start the portable replacement script (the system or security software may be blocking it). The current version still works. Allow it temporarily and retry, or overwrite manually from the website.",
+  "无法启动便携版替换脚本（可能被系统或安全软件拦截），当前版本仍可使用，请临时放行后重试，或到发行页下载后手动覆盖。": "Cannot start the portable replacement script (the system or security software may be blocking it). The current version still works. Allow it temporarily and retry, or download it from the release page and overwrite manually.",
   "读取短剧档案失败，已保留原文件并暂停覆盖；请检查文件或目录权限，恢复数据后重启应用。": "Failed to read the drama records. The original file was kept and overwriting is paused. Check file or folder permissions, restore the data, then restart the app.",
   "短剧档案保存失败，已保留上次成功记录；请检查磁盘空间或目录权限。": "Failed to save the drama records. The last successful record was kept. Check disk space or folder permissions.",
   "分集编码不一致，按各自原分辨率统一为 H.264；原文件保留": "Episodes use different codecs. Unifying to H.264 at each original resolution; original files are kept",

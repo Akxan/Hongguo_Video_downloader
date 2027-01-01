@@ -54,34 +54,40 @@
 
 ## 下载与安装
 
-**当前正式版：10.1**（内部 `10.1.0`，桌面构建 `10.1.1`）。本仓库包含原作者 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 10.1 的改动并继续维护（原作者的官网下载入口除外，见下）；更早版本见[原作者发行页](https://github.com/jackotom/hongguo-drama/releases)。
+**当前正式版：10.7.7**（内部与桌面构建均为 `10.7.7`）。本仓库包含原作者 [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 10.7.7 的改动并继续维护（原作者的更新镜像、下载站入口和打开他网站的按钮除外，见下）；更早版本见[原作者发行页](https://github.com/jackotom/hongguo-drama/releases)。
 
-本次更新内容（10.0.8 → 10.1）：
+本次更新内容（10.1 → 10.7.7，同步原作者 10.2–10.7.7）：
 
-- **修复 10.0.8 的两个已知问题**：删除云端观看记录不再误报「已删除」，云端只返回一部分记录、无法确认时会提示「未确认删除」并保留勾选，方便重试；退出账号时清空「我的点赞」「预约」「消息」列表和红点。
-- **观看进度同步**：修复后台上报观看进度时，同时删除记录或切换同步开关可能出错、丢失待上报进度的问题。
-- **其他**：观看记录和收藏里不再出现编号异常的剧集；取消预约加了防连点；检查更新时如果已经是最新版，会显示当前版本号。
-- **和原作者版本的一处差别**：原作者 10.0.9 在检查更新的弹窗里加了指向他自己下载站的「官网下载 · 镜像加速」入口，本仓库没有带入，手动下载仍然只到本仓库发行页。
+- **下载**：下载后的编码统一可以用显卡加速，设置页可一键检测本机支持的编码器；可以同步或单独下载弹幕；下载管理可一键按剧合并、按分辨率查看；多季的剧可以按季批量下载；修复批量下载卡顿、硬盘写入量异常偏大，以及并发设置改了不生效的问题。
+- **播放**：「我的剧库」播放器新增「多集合一」，把若干集连成一组连续播放；可以自定义音量快捷键；修复已下载视频播到约四分之一处提前跳到下一集、在线播放卡在「正在转换为可播放格式… 2%」的问题。
+- **找剧与账号**：新增「新剧查询」（上新日历、新剧预约、新剧榜）；搜索会展开同系列全部季度，也能搜到已预告未上线的新一季；「红果账号」新增「我的追更」。
+- **界面**：新增「模块中心」，可按需开关功能模块；新增越南语界面，英文和繁体中文翻译大幅补全；设置页新增缓存统计与手动清理。
+- **Windows 便携版**：便携 ZIP 改为解压后直接运行的目录版，支持软件内更新；便携 EXE 仍然提供。
+- **取源**：可以自己编写或导入取源策略；新增「AI 自检」，手动启动后调用本机的 AI 工具分析取源失败的原因。
+- **和原作者版本的差别**：
+  - 更新只从本仓库获取。原作者 10.5 起让软件优先从他自己的镜像节点下载更新，本仓库没有带入。
+  - 「取源策略」里打开原作者网站的三个按钮没有带入（那个网站同时是他的下载站）。导入和上传策略的功能保留；使用时连接的是原作者的服务器，不使用就不会连接。
+  - Windows 便携版更新失败时的提示改为到本仓库发行页手动下载。
 
-从旧版本升级：Mac 版（8.8 及以后）可以直接在软件内更新。还在用 10.0.3 的话：代理设为「跟随系统」时可能检查不到更新，请手动下载这一次；Windows 便携版在软件内更新后如果没有自动重新打开，手动再打开一次。
+从旧版本升级：Mac 版（8.8 及以后）可以直接在软件内更新；Windows 安装版和便携版也可以在软件内更新。还在用 10.0.3 的话：代理设为「跟随系统」时可能检查不到更新，请手动下载这一次。
 
-| 平台 | 10.1 正式附件 | 说明 |
+| 平台 | 10.7.7 正式附件 | 说明 |
 |---|---|---|
-| **Apple 芯片 Mac**（M1–M4，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/Hongguo-10.1-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-mac-arm64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
-| **Intel Mac**（x64，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/Hongguo-10.1-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-mac-x64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
-| **Windows x64** | [安装版](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-win-x64-setup.exe) · [便携 EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-win-x64.exe) · [便携 ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-win-x64.zip) | 云端构建；EXE 未签名 |
-| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-linux-x64.AppImage) | 云端构建；赋予执行权限后运行 |
+| **Apple 芯片 Mac**（M1–M4，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/Hongguo-10.7.7-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-mac-arm64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
+| **Intel Mac**（x64，macOS 13+） | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/Hongguo-10.7.7-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-mac-x64.zip) | 云端构建，**未签名／未公证**，首次打开见下方指南 |
+| **Windows x64** | [安装版](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-win-x64-setup.exe) · [便携 EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-win-x64.exe) · [便携 ZIP（解压后运行）](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-win-x64.zip) | 云端构建；EXE 未签名 |
+| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-linux-x64.AppImage) | 云端构建；赋予执行权限后运行 |
 
-[10.1 发行页](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v10.1) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/SHA256SUMS.txt) · [精确源码](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-drama-10.1-source.zip)。上游部分片源仍可能限流、404、仅预览、空响应或 CDN 超时，不保证所有内容永久可播。
+[10.7.7 发行页](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v10.7.7) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/SHA256SUMS.txt) · [精确源码](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-drama-10.7.7-source.zip)。上游部分片源仍可能限流、404、仅预览、空响应或 CDN 超时，不保证所有内容永久可播。
 
 > **Android手机APK／Android TV版：** 请前往 [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV) 下载。该项目独立维护；版本、兼容性与测试状态以该项目发布页为准，不计入本项目的四平台附件或验收。
 
 ### 首次启动与系统提示
 
 > [!WARNING]
-> **macOS 用户必看（v10.1 为未签名／未公证版）**
+> **macOS 用户必看（v10.7.7 为未签名／未公证版）**
 >
-> v10.1 的 **Apple 芯片（arm64）** 与 **Intel 芯片（x64）** 安装包均为 GitHub Actions 云端构建的**未签名、未公证版本**。首次打开时 macOS 会提示 **「“红果短剧”已损坏，无法打开」** 或 **「无法验证开发者」**，这并不代表文件真的损坏。
+> v10.7.7 的 **Apple 芯片（arm64）** 与 **Intel 芯片（x64）** 安装包均为 GitHub Actions 云端构建的**未签名、未公证版本**。首次打开时 macOS 会提示 **「“红果短剧”已损坏，无法打开」** 或 **「无法验证开发者」**，这并不代表文件真的损坏。
 >
 > 1. 打开下载的 `.dmg`，将 **红果短剧.app** 拖入 **应用程序（Applications）**。
 > 2. 打开 **终端（Terminal）**，执行：
@@ -93,7 +99,7 @@
 | 平台 | 首次启动方式 |
 | --- | --- |
 | **Windows** | 安装版与便携版 EXE 均未签名；如遇 Microsoft Defender SmartScreen 蓝色拦截弹窗，点击 **「更多信息」→「仍要运行」** 即可。 |
-| **Linux** | 给 AppImage 添加可执行权限后运行：`chmod +x hongguo-downloader-10.1-linux-x64.AppImage && ./hongguo-downloader-10.1-linux-x64.AppImage` |
+| **Linux** | 给 AppImage 添加可执行权限后运行：`chmod +x hongguo-downloader-10.7.7-linux-x64.AppImage && ./hongguo-downloader-10.7.7-linux-x64.AppImage` |
 
 ## 快速上手
 

@@ -1,0 +1,15 @@
+{
+  "publicVersion": "10.7.7",
+  "internalVersion": "10.7.7",
+  "desktopBuild": "10.7.7",
+  "repository": "Akxan/Hongguo_Video_downloader",
+  "platforms": [
+    "macOS arm64 (unsigned)",
+    "macOS x64 (unsigned)",
+    "Windows x64",
+    "Linux x64 AppImage"
+  ],
+  "status": "published",
+  "frozenSha": "bac2e725e767184d3f89ac483e9929564ef7c22b",
+  "releaseId": 506982976
+}

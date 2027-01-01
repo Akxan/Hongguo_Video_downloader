@@ -55,32 +55,38 @@ This project is an unofficial desktop client independently maintained by an indi
 
 ## Download & Install
 
-**Current Release: v10.1** (internal `10.1.0`, desktop build `10.1.1`). This repository includes the changes of [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 10.1 and continues it (except the original author's download-site entry, see below). Earlier versions are on the [original release page](https://github.com/jackotom/hongguo-drama/releases).
+**Current Release: v10.7.7** (internal and desktop build both `10.7.7`). This repository includes the changes of [jackotom/hongguo-drama](https://github.com/jackotom/hongguo-drama) 10.7.7 and continues it (except the original author's update mirror, download-site entry and the buttons that open his website, see below). Earlier versions are on the [original release page](https://github.com/jackotom/hongguo-drama/releases).
 
-What's new (v10.0.8 → v10.1):
+What's new (v10.1 → v10.7.7, upstream 10.2–10.7.7):
 
-- **Fixes the two known issues of v10.0.8**: deleting cloud watch history no longer reports success by mistake. When the cloud returns only part of the list and the deletion cannot be confirmed, the app says so and keeps your selection so you can retry. Signing out now clears the Likes, Reservations and Messages lists and their badges.
-- **Watch progress sync**: fixes errors and lost pending progress when a record was deleted or sync was toggled while progress was being uploaded in the background.
-- **Other**: episodes with abnormal numbering no longer appear in watch history and favorites; cancelling a reservation is protected against double clicks; the update check shows the current version when you are already up to date.
-- **One difference from the original**: upstream 10.0.9 added an "official site / mirror" download button to the update dialog that points to the original author's own download site. This repository does not include it; manual downloads only go to this repository's release page.
+- **Downloads**: post-download encoding can use the GPU, and Settings can detect the encoders your machine supports; danmaku can be downloaded with the video or on its own; the download manager can merge episodes per drama in one click and group tasks by resolution; multi-season dramas can be downloaded season by season; fixes stutter and excessive disk writes during batch downloads, and concurrency settings that did not take effect.
+- **Playback**: the library player adds "multi-episode merge", which plays several episodes as one continuous group; volume shortcuts are customizable; fixes downloaded videos skipping to the next episode at about a quarter of the way through, and online playback stuck at "Converting to a playable format… 2%".
+- **Discovery and account**: new "New dramas" section (release calendar, reservations, new-drama chart); search expands every season of a series and finds announced seasons that are not out yet; the Hongguo account page adds "My follows".
+- **Interface**: new Module Center to switch feature modules on or off; Vietnamese interface added, English and Traditional Chinese translations largely completed; Settings shows cache usage with manual cleanup.
+- **Windows portable**: the portable ZIP is now an unpacked directory you run after extracting, with in-app updates; the portable EXE is still provided.
+- **Sources**: you can write or import your own source strategy; new "AI self-check", which, when you start it, calls AI tools on your own machine to analyse why a source failed.
+- **Differences from the original**:
+  - Updates only come from this repository. Upstream 10.5 made the app download updates from the original author's own mirror first; this repository does not include that.
+  - The three buttons in the source-strategy settings that open the original author's website (which is also his download site) are not included. Importing and uploading strategies remain; when used they connect to the original author's server, and nothing connects if you do not use them.
+  - The message shown when a Windows portable update fails now points to this repository's release page for a manual download.
 
-Upgrading from an older version: Macs (v8.8 and later) can update from inside the app. If you are still on v10.0.3: with the proxy set to "follow system" it may not see the update, so download it manually this once; if the Windows portable build does not reopen after its in-app update, open it again manually.
+Upgrading from an older version: Macs (v8.8 and later) can update from inside the app; the Windows installer and portable builds can also update in-app. If you are still on v10.0.3: with the proxy set to "follow system" it may not see the update, so download it manually this once.
 
-| Platform | v10.1 Assets | Notes |
+| Platform | v10.7.7 Assets | Notes |
 |---|---|---|
-| **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/Hongguo-10.1-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
-| **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/Hongguo-10.1-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
-| **Windows x64** | [Installer](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-win-x64-setup.exe) · [Portable EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-win-x64.exe) · [Portable ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-win-x64.zip) | Cloud build; unsigned EXE |
-| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-downloader-10.1-linux-x64.AppImage) | Cloud build; mark executable before running |
+| **Apple Silicon Mac** (M1–M4, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/Hongguo-10.7.7-mac-arm64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-mac-arm64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
+| **Intel Mac** (x64, macOS 13+) | [DMG](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/Hongguo-10.7.7-mac-x64.dmg) · [ZIP](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-mac-x64.zip) | Cloud build (unsigned/unnotarized); see First Launch below |
+| **Windows x64** | [Installer](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-win-x64-setup.exe) · [Portable EXE](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-win-x64.exe) · [Portable ZIP (extract, then run)](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-win-x64.zip) | Cloud build; unsigned EXE |
+| **Linux x64** | [AppImage](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-downloader-10.7.7-linux-x64.AppImage) | Cloud build; mark executable before running |
 
-[v10.1 Release Page](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v10.1) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/SHA256SUMS.txt) · [Exact Source](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.1/hongguo-drama-10.1-source.zip).
+[v10.7.7 Release Page](https://github.com/Akxan/Hongguo_Video_downloader/releases/tag/v10.7.7) · [SHA256](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/SHA256SUMS.txt) · [Exact Source](https://github.com/Akxan/Hongguo_Video_downloader/releases/download/v10.7.7/hongguo-drama-10.7.7-source.zip).
 
 > **Android Phone APK / Android TV:** Please download from [N3urda/hongguoTV](https://github.com/N3urda/hongguoTV) (independently maintained).
 
 ### First Launch Tips
 
 > [!WARNING]
-> **macOS (v10.1 is unsigned / unnotarized)**
+> **macOS (v10.7.7 is unsigned / unnotarized)**
 >
 > macOS may report that the app is "damaged" or from an "unidentified developer" on first launch:
 > 1. Open the `.dmg` and drag the app into **Applications**.
@@ -93,7 +99,7 @@ Upgrading from an older version: Macs (v8.8 and later) can update from inside th
 | Platform | First Launch |
 |---|---|
 | **Windows** | If Microsoft Defender SmartScreen warns on the unsigned EXE, click **More info → Run anyway**. |
-| **Linux** | Make the AppImage executable and run it: `chmod +x hongguo-downloader-10.1-linux-x64.AppImage && ./hongguo-downloader-10.1-linux-x64.AppImage` |
+| **Linux** | Make the AppImage executable and run it: `chmod +x hongguo-downloader-10.7.7-linux-x64.AppImage && ./hongguo-downloader-10.7.7-linux-x64.AppImage` |
 
 ## Quick Start
 

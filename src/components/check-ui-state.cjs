@@ -18,7 +18,7 @@ function compile(file) {
   transformed.set(file, code);
   return code;
 }
-async function mount(file, api, props = {}, storage = null) {
+async function mount(file, api, props = {}, storage = null, options = {}) {
   const slots = [], effects = [], cleanups = [], cache = new Map();
   const timers = new Map();
   let timerId = 0;
@@ -63,7 +63,14 @@ async function mount(file, api, props = {}, storage = null) {
     location: { href: 'http://localhost/' },
   });
   class ResizeObserver { observe() {} unobserve() {} disconnect() {} }
-  const shared = { window, document, localStorage, navigator: window.navigator, console, crypto: require('node:crypto').webcrypto, Event, CustomEvent, URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, queueMicrotask, structuredClone, ResizeObserver, setTimeout: (fn, delay) => { const id = ++timerId; timers.set(id, { fn, delay }); return id; }, clearTimeout: id => timers.delete(id), setInterval: () => 1, clearInterval() {}, requestAnimationFrame: fn => { const id = ++timerId; timers.set(id, { fn, delay: 16 }); return id; }, cancelAnimationFrame: id => timers.delete(id) };
+  const activeObservers = new Set();
+  class MockIntersectionObserver {
+    constructor(cb, opts) { this.cb = cb; this.opts = opts; this.targets = new Set(); }
+    observe(target) { this.targets.add(target); activeObservers.add(this); }
+    unobserve(target) { this.targets.delete(target); }
+    disconnect() { this.targets.clear(); activeObservers.delete(this); }
+  }
+  const shared = { window, document, localStorage, navigator: window.navigator, console, crypto: require('node:crypto').webcrypto, Event, CustomEvent, URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, queueMicrotask, structuredClone, ResizeObserver, ...(options.enableIntersectionObserver ? { IntersectionObserver: MockIntersectionObserver } : {}), setTimeout: (fn, delay) => { const id = ++timerId; timers.set(id, { fn, delay }); return id; }, clearTimeout: id => timers.delete(id), setInterval: () => 1, clearInterval() {}, requestAnimationFrame: fn => { const id = ++timerId; timers.set(id, { fn, delay: 16 }); return id; }, cancelAnimationFrame: id => timers.delete(id) };
   const loadModule = (resolved) => {
     if (resolved.endsWith('.json')) return JSON.parse(fs.readFileSync(resolved, 'utf8'));
     if (cache.has(resolved)) return cache.get(resolved).exports;
@@ -71,7 +78,7 @@ async function mount(file, api, props = {}, storage = null) {
     cache.set(resolved, module);
     const localRequire = (spec) => {
       if (spec === 'react' || spec === 'react/jsx-runtime' || spec === 'react/jsx-dev-runtime') return react;
-      if (spec === '../i18n' || spec === './i18n') return { t: require('../i18n/translator.mjs').formatMessage, useLanguage() {}, getLanguage: () => 'zh-CN' };
+      if (spec === '../i18n' || spec === './i18n') return { t: require('../i18n/translator.mjs').formatMessage, useLanguage() {}, getLanguage: () => 'zh-CN', translateMetric: text => text, formatMonthDay: text => String(text ?? ''), translateSeasonLabel: text => String(text ?? '') };
       if (spec === 'react-dom') return { createPortal: children => children };
       if (spec.endsWith('.css')) return {};
       if (spec.startsWith('.')) {
@@ -88,18 +95,31 @@ async function mount(file, api, props = {}, storage = null) {
   };
   const Loaded = loadModule(path.resolve(__dirname, `${file}.jsx`)).default;
   Component = (next) => Loaded(file === 'Player' ? { setEpisodesOpen() {}, ...next } : next);
+  const syncDivRefs = (root) => {
+    if (!options.enableIntersectionObserver) return;
+    const walk = n => {
+      if (!n || typeof n !== 'object') return;
+      if (n.type === 'div' && n.props?.ref && typeof n.props.ref === 'object') {
+        n.props.ref.current = n;
+      }
+      n.children?.forEach(walk);
+    };
+    walk(root);
+  };
   const render = () => {
     let guard = 0;
     do {
       queued = false;
       cursor = 0;
       tree = Component(props);
+      syncDivRefs(tree);
       effects.splice(0).forEach((fn) => fn());
       guard += 1;
     } while (queued && guard < 25);
     if (guard > 1) {
       cursor = 0;
       tree = Component(props);
+      syncDivRefs(tree);
       effects.splice(0).forEach((fn) => fn());
     }
     return tree;
@@ -117,7 +137,13 @@ async function mount(file, api, props = {}, storage = null) {
     render();
   }
   const advanceTimers = (ms, exact = false) => { for (const [id, timer] of [...timers]) if (exact ? timer.delay === ms : timer.delay <= ms) { timers.delete(id); timer.fn(); } };
-  return { render, flush, find, nodes, button, advanceTimers, timerDelays: () => [...timers.values()].map(timer => timer.delay), dispatchEvent: event => window.dispatchEvent(event), localStorage, setProps: next => { props = { ...props, ...next }; render(); }, text: () => text(tree), unmount: () => cleanups.forEach(fn => fn?.()) };
+  const triggerIntersection = (isIntersecting = true) => {
+    for (const observer of [...activeObservers]) {
+      const entries = [...observer.targets].map(target => ({ isIntersecting, target }));
+      if (entries.length) observer.cb(entries, observer);
+    }
+  };
+  return { render, flush, find, nodes, button, advanceTimers, triggerIntersection, observerCount: () => activeObservers.size, timerDelays: () => [...timers.values()].map(timer => timer.delay), dispatchEvent: event => window.dispatchEvent(event), localStorage, setProps: next => { props = { ...props, ...next }; render(); }, text: () => text(tree), unmount: () => cleanups.forEach(fn => fn?.()) };
 }
 
 (async () => {
@@ -883,17 +909,18 @@ async function mount(file, api, props = {}, storage = null) {
     assert.equal(calls.at(-1).catalogChannel, undefined, 'other providers must not receive the Hongguo route');
     ui.unmount();
   });
-  await test('browse category clicks advance each discovery catalog while four heat rankings stay fixed', async () => {
+  await test('browse category clicks advance each discovery catalog while heat and new-drama rankings stay fixed', async () => {
     const calls = [];
-    const slugs = ['real-drama', 'comic-drama', 'ai-drama'];
-    const ranks = ['hot-drama', 'hot-real-drama', 'hot-comic-drama', 'hot-ai-drama'];
+    const slugs = ['real-drama', 'new-drama', 'comic-drama', 'ai-drama'];
+    const ranks = ['hot-drama', 'new-drama-rank', 'hot-real-drama', 'hot-comic-drama', 'hot-ai-drama'];
     const ui = await mount('Browse', {
       getSeriesList: async () => [],
       browseCategories: async () => [...slugs, ...ranks].map(slug => ({ slug, label: slug })),
       browseList: async request => {
         calls.push(request);
+        const isRank = request.category.startsWith('hot-') || request.category === 'new-drama-rank';
         return { success: true, results: [{ series_id: `${request.category}:${request.genre}:${request.page}`, series_title: `${request.category}第${request.page}批` }],
-          hasMore: request.page < 3, genres: request.category.startsWith('hot-') ? [] : [{ slug: 'cate_165', label: '悬疑' }] };
+          hasMore: request.page < 3, genres: isRank ? [] : [{ slug: 'cate_165', label: '悬疑' }] };
       },
     });
     await ui.flush();
@@ -1183,6 +1210,49 @@ async function mount(file, api, props = {}, storage = null) {
     assert.ok(ui.text().includes('改址后片单'), 'configuration changes must invalidate the custom source memory cache');
     assert.equal(calls, 2);
     assert.equal(storage.value, legacy);
+    ui.unmount();
+  });
+  await test('browse syncs verified public rating onto list card and strips legacy persisted App category rating', async () => {
+    const key = 'hongguo.catalog.page.v1';
+    const sid = '7720108385269468184';
+    const legacy = JSON.stringify([{
+      key: JSON.stringify(['hongguo', 'app', 'real-drama', '', 1]),
+      results: [{ series_id: sid, series_title: '全球终考第四季', rating: 8.1, episode_count: 398, play_count: 7346876 }],
+      meta: { page: 1, total: 0, totalPages: 0, genres: [], hasMore: false },
+      savedAt: Date.now(),
+    }]);
+    const storage = { value: legacy, getItem(k) { return k === key ? this.value : null; }, setItem(k, value) { if (k === key) this.value = value; } };
+    const ui = await mount('Browse', {
+      getSeriesList: async () => [],
+      browseCategories: async () => [{ slug: 'real-drama', label: '真人剧' }],
+      browseList: async () => ({
+        success: true,
+        results: [{ series_id: sid, series_title: '全球终考第四季', episode_count: 398, play_count: 7346876 }],
+        total: 0, totalPages: 0, hasMore: false, genres: [],
+      }),
+      searchResolve: async () => ({
+        success: true,
+        data: { series_id: sid, series_title: '全球终考第四季', total: 398, episodes: [{ vid_index: 1, title: '第1集' }] },
+      }),
+      getSeriesEpisodes: async () => ({ success: true, data: { episodes: [] } }),
+      getPublicDetails: async () => ({
+        success: true,
+        series_id: sid,
+        rating: 9.1,
+        rating_count: 12114,
+        heat: '6088万热度',
+        favorite_count: 1082000,
+        play_count: 7346876,
+      }),
+    }, {}, storage);
+    await ui.flush();
+    assert.ok(!ui.text().includes('8.1分'), 'stale internal score from legacy cache must not appear on card');
+    ui.button('查看').props.onClick();
+    await ui.flush();
+    const cardMetric = ui.find(n => n.props.className === 'browse-metric-rating');
+    const drawerMetric = ui.find(n => n.props.className === 'series-metric-rating');
+    assert.ok(cardMetric && ui.text(cardMetric).includes('9.1分'), 'background card must sync verified 9.1分 from detail');
+    assert.ok(drawerMetric && ui.text(drawerMetric).includes('9.1分'), 'detail drawer must show verified 9.1分');
     ui.unmount();
   });
   await test('browse invalidation without a replacement request still clears the skeleton', async () => {
@@ -1746,6 +1816,44 @@ async function mount(file, api, props = {}, storage = null) {
     assert.equal(stored.auto_delete_watched, false, 'successful save clears the earlier edit intent');
     ui.unmount();
   });
+  await test('settings download_codec and concurrency selects save immediately and roll back on failure', async () => {
+    let stored = { root: '/old', download_codec: 'h264', max_concurrent: 3, max_concurrent_transcode: 1 };
+    let failSave = false;
+    const submitted = [];
+    const ui = await mount('Settings', {
+      getSettings: async () => ({ ...stored }),
+      saveSettings: async next => {
+        submitted.push({ ...next });
+        if (failSave) return { success: false, error: '写入失败' };
+        stored = { ...stored, ...next };
+        return { success: true };
+      },
+    });
+    await ui.flush();
+    const codecSelect = () => ui.find(n => n.props.id === 'default-download-codec');
+    const dlSelect = () => ui.find(n => n.props['aria-label'] === '最大并发下载数');
+    const transcodeSelect = () => ui.find(n => n.props.id === 'max-concurrent-transcode');
+    await codecSelect().props.onChange({ target: { value: 'hevc' } }); await ui.flush();
+    assert.deepEqual(submitted.at(-1), { download_codec: 'hevc' });
+    assert.equal(stored.download_codec, 'hevc');
+    assert.equal(codecSelect().props.value, 'hevc');
+
+    await dlSelect().props.onChange({ target: { value: '8' } }); await ui.flush();
+    assert.deepEqual(submitted.at(-1), { max_concurrent: 8 });
+    assert.equal(stored.max_concurrent, 8);
+
+    await transcodeSelect().props.onChange({ target: { value: '6' } }); await ui.flush();
+    assert.deepEqual(submitted.at(-1), { max_concurrent_transcode: 6 });
+    assert.equal(stored.max_concurrent_transcode, 6);
+    assert.equal(transcodeSelect().props.value, 6);
+
+    // Failed save must roll back UI value and show alert.
+    failSave = true;
+    await transcodeSelect().props.onChange({ target: { value: '2' } }); await ui.flush();
+    assert.equal(transcodeSelect().props.value, 6);
+    assert.ok(ui.text().includes('写入失败'));
+    ui.unmount();
+  });
 
   const immersiveItems = [
     { series_id: '100001', series_title: '沉浸甲', episode_count: 3 },
@@ -2089,6 +2197,805 @@ async function mount(file, api, props = {}, storage = null) {
       assert.ok(ui.text().includes('收藏夹读取不完整'));
       assert.ok(ui.button('取消收藏'));
     } finally { ui.unmount(); }
+  });
+
+  await test('NewDramas prewarms device, handles progressive calendar updates with requestId isolation, and slices large day lists', async () => {
+    let prewarmCalls = 0;
+    let calendarUpdateListener = null;
+    const calendarCalls = [];
+    const makeItems = (count, prefix) => Array.from({ length: count }, (_, idx) => ({
+      series_id: `${prefix}${String(idx + 1).padStart(4, '0')}`,
+      series_title: `${prefix}剧${idx + 1}`,
+      cover: '',
+      episode_count: 50,
+      upcoming: false,
+      publish_time_text: '12/31 18:00',
+    }));
+
+    const ui = await mount('NewDramas', {
+      prewarmNewDramas: async () => { prewarmCalls += 1; return { success: true }; },
+      getAccountReservations: async () => ({ success: true, signedIn: false, items: [] }),
+      getNewDramaRecommendations: async () => ({ success: true, items: [], page: 1, hasMore: false }),
+      onNewDramaCalendarUpdate: (cb) => {
+        calendarUpdateListener = cb;
+        return () => { calendarUpdateListener = null; };
+      },
+      getNewDramaCalendar: async (opts) => {
+        calendarCalls.push(opts);
+        return {
+          success: true,
+          todayKey: '2026-12-31',
+          stage: 'initial',
+          syncing: true,
+          hasMore: true,
+          partial: false,
+          totalLoaded: 10,
+          days: [
+            { dateKey: '2026-12-31', md: '12/31', weekday: '周四', isToday: true, isTomorrow: false, isFuture: false, count: 10, items: makeItems(10, 'P1_') },
+            { dateKey: '2027-01-01', md: '01/01', weekday: '周五', isToday: false, isTomorrow: true, isFuture: true, count: 0, items: [] },
+          ],
+          unscheduled: [],
+          undatedReleased: [],
+        };
+      },
+    }, { active: true });
+
+    try {
+      await ui.flush();
+      assert.equal(prewarmCalls, 1, 'mounting NewDramas must prewarm device identity');
+
+      // 切换到上新日历标签
+      ui.button('上新日历').props.onClick();
+      await ui.flush();
+      assert.equal(calendarCalls.length, 1);
+      assert.equal(calendarCalls[0].progressive, true);
+      assert.ok(calendarCalls[0].requestId > 0);
+      assert.ok(ui.text().includes('正在同步全量排期…'), 'Phase 1 syncing indicator must be visible');
+      assert.ok(ui.text().includes('10+ 部'), 'syncing today card must show 10+ count instead of final count');
+      assert.ok(!ui.text().includes('0 部'), 'unfetched dates during Phase 1 syncing must NOT display fake 0 部');
+      assert.ok(ui.nodes().some(n => n.props?.className === 'day-count is-pending' && n.props?.['aria-label'] === '同步中'), 'pending date must show syncing placeholder');
+      assert.equal(ui.nodes().filter(n => n.type === 'li' && n.props?.className === 'new-drama-row').length, 10);
+
+      // 发送过期 requestId 更新 -> 必须忽略，不串台
+      calendarUpdateListener({
+        success: true,
+        requestId: calendarCalls[0].requestId + 999,
+        todayKey: '2026-12-31',
+        stage: 'complete',
+        syncing: false,
+        totalLoaded: 999,
+        days: [{ dateKey: '2026-12-31', md: '12/31', weekday: '周四', isToday: true, isTomorrow: false, isFuture: false, count: 1, items: makeItems(1, 'STALE_') }],
+        unscheduled: [],
+        undatedReleased: [],
+      });
+      await ui.flush();
+      assert.ok(!ui.text().includes('STALE_剧1'), 'stale requestId update must be ignored');
+      assert.ok(ui.text().includes('正在同步全量排期…'));
+
+      // 发送当前 requestId 的 Phase 2 全量 120 部更新 -> 解除同步态且首屏切片渲染 36 条
+      calendarUpdateListener({
+        success: true,
+        requestId: calendarCalls[0].requestId,
+        todayKey: '2026-12-31',
+        stage: 'complete',
+        syncing: false,
+        hasMore: false,
+        totalLoaded: 120,
+        days: [
+          { dateKey: '2026-12-31', md: '12/31', weekday: '周四', isToday: true, isTomorrow: false, isFuture: false, count: 120, items: makeItems(120, 'FULL_') },
+          { dateKey: '2027-01-01', md: '01/01', weekday: '周五', isToday: false, isTomorrow: true, isFuture: true, count: 2, items: makeItems(2, 'TOM_') },
+        ],
+        unscheduled: [],
+        undatedReleased: [],
+      });
+      await ui.flush();
+      assert.ok(!ui.text().includes('正在同步全量排期…'), 'syncing badge must clear on Phase 2 complete');
+      assert.equal(ui.nodes().filter(n => n.type === 'li' && n.props?.className === 'new-drama-row').length, 36, 'large day list must initially slice to 36 rows');
+      const showMoreBtn = ui.button('显示更多（剩余 84 部）');
+      assert.ok(showMoreBtn, 'slice expand button must show remaining count');
+
+      // 点击“显示更多”追加 48 条（36 + 48 = 84）
+      showMoreBtn.props.onClick();
+      await ui.flush();
+      assert.equal(ui.nodes().filter(n => n.type === 'li' && n.props?.className === 'new-drama-row').length, 84);
+    } finally { ui.unmount(); }
+  });
+
+  await test('AccountManagement My Follows tab lists cloud follows, paginates, filters, plays, and unfollows with confirmed readback', async () => {
+    const makeFollow = idx => ({
+      series_id: `760000000000000${String(idx).padStart(4, '0')}`,
+      series_title: `追更短剧${idx}`,
+      cover: '',
+      intro: `追更简介${idx}`,
+      total: 40 + idx,
+      collectedAt: 1700000000000 + idx * 1000,
+      onShelf: true,
+    });
+    let currentFollows = Array.from({ length: 25 }, (_, i) => makeFollow(i + 1));
+    const played = [];
+    const unfollowCalls = [];
+    let allowUnfollow = false;
+    const ui = await mount('AccountManagement', {
+      getAccountStatus: async () => ({ success: true, signedIn: true, account: { id: '42', nickname: '测试账号' } }),
+      getAccountHistory: async () => ({ success: true, signedIn: true, results: [] }),
+      getAccountFollows: async () => ({
+        success: true, signedIn: true, items: [...currentFollows], results: [...currentFollows], total: currentFollows.length, hasMore: false, nextOffset: currentFollows.length,
+      }),
+      setAccountFollow: async (seriesId, following) => {
+        unfollowCalls.push([seriesId, following]);
+        if (!allowUnfollow) return { success: false, signedIn: true, confirmed: false, error: '取消追更结果未确认' };
+        currentFollows = currentFollows.filter(item => item.series_id !== seriesId);
+        return { success: true, signedIn: true, confirmed: true, following: false, items: [...currentFollows], results: [...currentFollows], total: currentFollows.length };
+      },
+      playAccountFavorite: async (seriesId) => {
+        played.push(seriesId);
+        return { success: true };
+      },
+    });
+    try {
+      await ui.flush();
+      const followTab = ui.button('我的追更');
+      assert.ok(followTab, '我的追更 tab must be rendered');
+      followTab.props.onClick();
+      await ui.flush();
+
+      const panel = () => ui.find(n => n.props?.id === 'account-follows-panel');
+      assert.equal(panel().props.hidden, false);
+      const countRows = () => {
+        const out = [];
+        const walk = n => {
+          if (!n || typeof n !== 'object') return;
+          if (n.type === 'li' && n.props?.className === 'account-drama-card') out.push(n);
+          n.children?.forEach(walk);
+        };
+        walk(panel());
+        return out.length;
+      };
+      const gridNode = ui.nodes().find(n => n.type === 'ul' && n.props?.className === 'account-drama-grid');
+      assert.ok(gridNode, 'My Follows must render inside responsive .account-drama-grid');
+      assert.equal(countRows(), 20, 'My Follows initially renders 20 cards');
+      assert.ok(ui.text().includes('追更短剧1'));
+      assert.ok(!ui.text().includes('追更短剧25'));
+
+      // 点击加载更多展开剩余 5 条
+      const loadMoreBtn = ui.nodes().find(n => n.type === 'button' && n.children?.join('').includes('加载更多'));
+      assert.ok(loadMoreBtn);
+      loadMoreBtn.props.onClick();
+      await ui.flush();
+      assert.equal(countRows(), 25);
+      assert.ok(ui.text().includes('追更短剧25'));
+
+      // 播放第一条
+      const openBtn = ui.nodes().find(n => n.type === 'button' && n.props?.className === 'account-drama-card-open');
+      await openBtn.props.onClick();
+      await ui.flush();
+      assert.equal(played[0], currentFollows[0].series_id);
+
+      // 取消追更失败时保留该行并提示错误
+      const unfollowBtn = () => ui.nodes().find(n => n.type === 'button' && n.children?.join('').includes('取消追更'));
+      await unfollowBtn().props.onClick();
+      await ui.flush();
+      assert.deepEqual(unfollowCalls[0], [currentFollows[0].series_id, false]);
+      assert.equal(countRows(), 25);
+      assert.ok(ui.text().includes('取消追更结果未确认'));
+
+      // 取消追更确认后移除该行并提示状态
+      allowUnfollow = true;
+      await unfollowBtn().props.onClick();
+      await ui.flush();
+      assert.equal(countRows(), 24);
+      assert.ok(ui.text().includes('已取消追更《追更短剧1》'));
+    } finally { ui.unmount(); }
+  });
+
+  await test('AccountManagement My Reservations tab uses responsive 4-column card grid for both upcoming and online views', async () => {
+    const css = fs.readFileSync(path.join(__dirname, 'AccountManagement.css'), 'utf8');
+    assert.match(css, /\.account-drama-grid[\s\S]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+    assert.match(css, /\.account-drama-card-actions\s*\{[^}]*flex-wrap:\s*wrap/);
+    assert.match(css, /@container\s+account-workspace\s+\(min-width:\s*1060px\)[\s\S]*repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+    const upcoming = Array.from({ length: 4 }, (_, i) => ({
+      series_id: `870000000000000000${i + 1}`,
+      reservationId: `res-u-${i + 1}`,
+      series_title: `待上线预约剧${i + 1}`,
+      cover: '',
+      intro: `待上线简介${i + 1}`,
+      note: '预计明日上线',
+      publishAt: 1799000000000,
+    }));
+    const online = Array.from({ length: 8 }, (_, i) => ({
+      series_id: `880000000000000000${i + 1}`,
+      reservationId: `res-o-${i + 1}`,
+      series_title: `已上线预约剧${i + 1}`,
+      cover: '',
+      intro: `已上线简介${i + 1}`,
+      total: 60 + i,
+      publishAt: 1798700000000,
+    }));
+    const played = [];
+    const deleted = [];
+    const ui = await mount('AccountManagement', {
+      getAccountStatus: async () => ({ success: true, signedIn: true, account: { id: '42', nickname: '测试账号' } }),
+      getAccountHistory: async () => ({ success: true, signedIn: true, results: [] }),
+      getAccountReservations: async ({ online: isOnline }) => ({
+        success: true, signedIn: true, items: isOnline ? [...online] : [...upcoming], hasMore: false, nextOffset: isOnline ? online.length : upcoming.length, onlineTotal: online.length,
+      }),
+      deleteAccountReservations: async ids => {
+        deleted.push(ids);
+        return { success: true };
+      },
+      setSeriesReservation: async payload => {
+        deleted.push(payload);
+        return { success: true };
+      },
+      playAccountFavorite: async id => {
+        played.push(id);
+        return { success: true };
+      },
+    });
+    try {
+      await ui.flush();
+      ui.button('我的预约').props.onClick();
+      await ui.flush();
+      const panel = () => ui.find(n => n.props?.id === 'account-reservations-panel');
+      const cardsInPanel = () => {
+        const out = [];
+        const walk = n => {
+          if (!n || typeof n !== 'object') return;
+          if (n.type === 'li' && n.props?.className === 'account-drama-card') out.push(n);
+          n.children?.forEach(walk);
+        };
+        walk(panel());
+        return out;
+      };
+      assert.equal(cardsInPanel().length, 4, 'upcoming view renders 4 cards');
+
+      // 切换到已上线视图
+      ui.button('已上线').props.onClick();
+      await ui.flush();
+      assert.equal(cardsInPanel().length, 8, 'online view renders 8 cards');
+
+      // 已上线卡片可一键播放与删除记录
+      const playBtn = ui.nodes().find(n => n.type === 'button' && n.props?.className?.includes('account-drama-btn-play'));
+      assert.ok(playBtn, 'online reservation card must render compact Play button');
+      await playBtn.props.onClick();
+      await ui.flush();
+      assert.equal(played[0], online[0].series_id);
+
+      const delBtn = ui.nodes().find(n => n.type === 'button' && n.children?.join('').includes('删除记录'));
+      assert.ok(delBtn);
+      await delBtn.props.onClick();
+      await ui.flush();
+      assert.deepEqual([...deleted[0]], [online[0].reservationId]);
+      assert.equal(cardsInPanel().length, 7);
+    } finally { ui.unmount(); }
+  });
+
+  await test('NewDramas reservations tab auto-loads on scroll bottom, prevents re-entry, stops on error/end, and resets on category switch', async () => {
+    const resCalls = [];
+    let page2Gate = null;
+    let failPage3 = false;
+    const makeResItems = (category, page, count) => Array.from({ length: count }, (_, idx) => ({
+      rank: (page - 1) * 20 + idx + 1,
+      series_id: `${category}_${page}_${idx + 1}`,
+      series_title: `${category}预约剧P${page}_${idx + 1}`,
+      cover: '',
+      episode_count: 0,
+      upcoming: true,
+      reservation_text: '10万人预约',
+    }));
+
+    const ui = await mount('NewDramas', {
+      prewarmNewDramas: async () => ({ success: true }),
+      getAccountReservations: async () => ({ success: true, signedIn: false, items: [] }),
+      getNewDramaRecommendations: async () => ({ success: true, items: [], page: 1, hasMore: false }),
+      getNewDramaReservations: async (opts) => {
+        resCalls.push(opts);
+        if (opts.category === 'all' && opts.page === 1) {
+          return { success: true, items: makeResItems('all', 1, 20), page: 1, hasMore: true };
+        }
+        if (opts.category === 'all' && opts.page === 2) {
+          if (page2Gate) await page2Gate.promise;
+          return { success: true, items: makeResItems('all', 2, 20), page: 2, hasMore: true };
+        }
+        if (opts.category === 'all' && opts.page === 3) {
+          if (failPage3) return { success: false, error: '预约榜第3页超时', items: [], page: 3, hasMore: true };
+          return { success: true, items: makeResItems('all', 3, 5), page: 3, hasMore: false };
+        }
+        if (opts.category === 'comic' && opts.page === 1) {
+          return { success: true, items: makeResItems('comic', 1, 6), page: 1, hasMore: false };
+        }
+        return { success: true, items: [], page: opts.page, hasMore: false };
+      },
+    }, { active: true }, null, { enableIntersectionObserver: true });
+
+    try {
+      await ui.flush();
+      // 切换到「新剧预约」标签
+      ui.button('新剧预约').props.onClick();
+      await ui.flush();
+      assert.equal(resCalls.length, 1);
+      assert.equal(ui.nodes().filter(n => n.type === 'li' && n.props?.className === 'new-drama-row').length, 20);
+      assert.equal(ui.observerCount(), 1, 'reservations sentinel observer must be active when hasMore=true');
+
+      // 触底触发第 2 页加载，加载期间再次触发必须防重入
+      page2Gate = deferred();
+      ui.triggerIntersection(true);
+      ui.triggerIntersection(true);
+      await ui.flush();
+      assert.equal(resCalls.filter(c => c.category === 'all' && c.page === 2).length, 1, 'must prevent duplicate concurrent page-2 requests');
+      page2Gate.resolve();
+      page2Gate = null;
+      await ui.flush();
+      assert.equal(ui.nodes().filter(n => n.type === 'li' && n.props?.className === 'new-drama-row').length, 40);
+
+      // 第 3 页失败后必须断开自动观察避免死循环，并允许手动重试
+      failPage3 = true;
+      ui.triggerIntersection(true);
+      await ui.flush();
+      assert.equal(resCalls.filter(c => c.category === 'all' && c.page === 3).length, 1);
+      assert.equal(ui.observerCount(), 0, 'observer must detach on load-more error to prevent retry loops');
+      assert.ok(ui.text().includes('预约榜第3页超时'));
+
+      // 手动点击重试成功后，hasMore=false 时停止观察并展示已全部加载提示
+      failPage3 = false;
+      ui.button('重试').props.onClick();
+      await ui.flush();
+      assert.equal(ui.nodes().filter(n => n.type === 'li' && n.props?.className === 'new-drama-row').length, 45);
+      assert.equal(ui.observerCount(), 0, 'observer must stop when hasMore=false');
+      assert.ok(ui.text().includes('已加载全部 45 部预约新剧'));
+
+      // 切换分类筛选「漫剧」后正常重置分页与列表
+      ui.button('漫剧').props.onClick();
+      await ui.flush();
+      assert.equal(resCalls.at(-1).category, 'comic');
+      assert.equal(resCalls.at(-1).page, 1);
+      assert.equal(ui.nodes().filter(n => n.type === 'li' && n.props?.className === 'new-drama-row').length, 6);
+      assert.ok(ui.text().includes('已加载全部 6 部预约新剧'));
+    } finally { ui.unmount(); }
+  });
+
+  await test('NewDramas calendar SWR snapshot hydrates at 0ms, blocks Phase 1 regression, keeps manual refresh smooth, and prevents list top-jump', async () => {
+    const { getShanghaiTodayKey, CALENDAR_SWR_KEY } = await import('./calendarCache.mjs');
+    const todayKey = getShanghaiTodayKey();
+    const todayDate = new Date(`${todayKey}T00:00:00Z`);
+    const tomorrowKey = new Date(todayDate.getTime() + 86400000).toISOString().slice(0, 10);
+    const todayMd = todayKey.slice(5).replace('-', '/');
+    const tomorrowMd = tomorrowKey.slice(5).replace('-', '/');
+
+    const storage = memoryStorage();
+    let calendarUpdateListener = null;
+    const calendarCalls = [];
+    const makeRow = (id, title, upcoming = false) => ({
+      series_id: id,
+      series_title: title,
+      cover: '',
+      episode_count: upcoming ? 0 : 60,
+      upcoming,
+      publish_time_text: `${todayMd} 10:00`,
+    });
+
+    // 第 1 次冷启（无快照）：Phase 1 仅返回今日 2 部已上线（红蔷薇排第 1）+ 明日未拉取（count=0, loaded=false）
+    const ui1 = await mount('NewDramas', {
+      prewarmNewDramas: async () => ({ success: true }),
+      getAccountReservations: async () => ({ success: true, signedIn: false, items: [] }),
+      getNewDramaRecommendations: async () => ({ success: true, items: [], page: 1, hasMore: false }),
+      onNewDramaCalendarUpdate: (cb) => {
+        calendarUpdateListener = cb;
+        return () => { calendarUpdateListener = null; };
+      },
+      getNewDramaCalendar: async (opts) => {
+        calendarCalls.push(opts);
+        return {
+          success: true,
+          todayKey,
+          stage: 'initial',
+          syncing: true,
+          hasMore: true,
+          partial: false,
+          totalLoaded: 2,
+          days: [
+            { dateKey: todayKey, md: todayMd, weekday: '周五', isToday: true, isTomorrow: false, isFuture: false, loaded: true, synced: false, count: 2, items: [makeRow('R1', '红蔷薇：寒晴', false), makeRow('R2', '已上线剧2', false)] },
+            { dateKey: tomorrowKey, md: tomorrowMd, weekday: '周六', isToday: false, isTomorrow: true, isFuture: true, loaded: false, synced: false, count: 0, items: [] },
+          ],
+          unscheduled: [],
+          undatedReleased: [],
+        };
+      },
+    }, { active: true }, storage);
+
+    try {
+      await ui1.flush();
+      ui1.button('上新日历').props.onClick();
+      await ui1.flush();
+      assert.ok(!ui1.text().includes('0 部'), 'cold start Phase 1 must hide fake 0 部 on pending dates');
+      assert.ok(ui1.text().includes('2+ 部'), 'cold start Phase 1 today shows 2+ 部');
+
+      // Phase 2 补齐：今日顶部插入 2 部待上线剧（U1, U2）排在红蔷薇之前，明日补齐 3 部
+      calendarUpdateListener({
+        success: true,
+        requestId: calendarCalls[0].requestId,
+        todayKey,
+        stage: 'complete',
+        syncing: false,
+        hasMore: false,
+        partial: false,
+        totalLoaded: 7,
+        days: [
+          {
+            dateKey: todayKey,
+            md: todayMd,
+            weekday: '周五',
+            isToday: true,
+            isTomorrow: false,
+            isFuture: false,
+            loaded: true,
+            synced: true,
+            count: 4,
+            items: [
+              makeRow('U1', '待上线大剧1', true),
+              makeRow('U2', '待上线大剧2', true),
+              makeRow('R1', '红蔷薇：寒晴', false),
+              makeRow('R2', '已上线剧2', false),
+            ],
+          },
+          {
+            dateKey: tomorrowKey,
+            md: tomorrowMd,
+            weekday: '周六',
+            isToday: false,
+            isTomorrow: true,
+            isFuture: true,
+            loaded: true,
+            synced: true,
+            count: 3,
+            items: [makeRow('T1', '明日剧1', true), makeRow('T2', '明日剧2', true), makeRow('T3', '明日剧3', true)],
+          },
+        ],
+        unscheduled: [],
+        undatedReleased: [],
+      });
+      await ui1.flush();
+
+      // 验证去顶跳：红蔷薇仍停在第 1 行，同时出现「顶部新增 2 部剧集」与「置顶查看」按钮
+      const rowsAfterP2 = ui1.nodes().filter(n => n.type === 'li' && n.props?.className === 'new-drama-row');
+      assert.equal(rowsAfterP2[0].props['data-series-id'], 'R1', 'Phase 2 must not jump visible first drama off top');
+      assert.ok(ui1.text().includes('已同步最新排期，顶部新增 2 部剧集'));
+      assert.ok(ui1.text().includes('3 部'), 'completed tomorrow count must render as 3 部');
+      assert.ok(storage.getItem(CALENDAR_SWR_KEY), 'Phase 2 complete payload must be saved to SWR snapshot');
+
+      // 点击「置顶查看」切换为规范排序（待上线大剧1 排第一）并收起提示条
+      ui1.button('置顶查看').props.onClick();
+      await ui1.flush();
+      const rowsAfterPinClear = ui1.nodes().filter(n => n.type === 'li' && n.props?.className === 'new-drama-row');
+      assert.equal(rowsAfterPinClear[0].props['data-series-id'], 'U1', 'clicking View at top switches to canonical upcoming-first order');
+      assert.ok(!ui1.text().includes('已同步最新排期，顶部新增'));
+    } finally { ui1.unmount(); }
+
+    // 第 2 次重新挂载（命中有效 SWR 快照）：0ms 秒出完整数据 + 后台静默刷新绝不被 Phase 1 15 部覆盖
+    let ui2Listener = null;
+    const ui2Calls = [];
+    const bgGate = deferred();
+    const ui2 = await mount('NewDramas', {
+      prewarmNewDramas: async () => ({ success: true }),
+      getAccountReservations: async () => ({ success: true, signedIn: false, items: [] }),
+      getNewDramaRecommendations: async () => ({ success: true, items: [], page: 1, hasMore: false }),
+      onNewDramaCalendarUpdate: (cb) => {
+        ui2Listener = cb;
+        return () => { ui2Listener = null; };
+      },
+      getNewDramaCalendar: async (opts) => {
+        ui2Calls.push(opts);
+        if (ui2Calls.length === 1) await bgGate.promise;
+        // 故意返回仅 1 部的 Phase 1 局部结果，验证防倒退保护
+        return {
+          success: true,
+          todayKey,
+          stage: 'initial',
+          syncing: true,
+          hasMore: true,
+          partial: false,
+          totalLoaded: 1,
+          days: [
+            { dateKey: todayKey, md: todayMd, weekday: '周五', isToday: true, isTomorrow: false, isFuture: false, loaded: true, synced: false, count: 1, items: [makeRow('R1', '红蔷薇：寒晴', false)] },
+            { dateKey: tomorrowKey, md: tomorrowMd, weekday: '周六', isToday: false, isTomorrow: true, isFuture: true, loaded: false, synced: false, count: 0, items: [] },
+          ],
+          unscheduled: [],
+          undatedReleased: [],
+        };
+      },
+    }, { active: true }, storage);
+
+    try {
+      await ui2.flush();
+      ui2.button('上新日历').props.onClick();
+      await ui2.flush();
+
+      // 后台请求尚未 resolve 时，页面已 0ms 渲染完整快照（共 7 部、明日 3 部、无 0 部、轻态提示「正在更新排期…」）
+      assert.ok(ui2.text().includes('已加载 2 个日期 · 共 7 部'), 'SWR hit must paint full cached total at 0ms');
+      assert.ok(ui2.text().includes('正在更新排期…'), 'SWR background revalidation must show light updating indicator');
+      assert.ok(!ui2.text().includes('正在同步全量排期…'));
+      const snapRows = ui2.nodes().filter(n => n.type === 'li' && n.props?.className === 'new-drama-row');
+      assert.equal(snapRows.length, 4);
+      assert.equal(snapRows[0].props['data-series-id'], 'U1', 'SWR snapshot preserves canonical full order');
+
+      // 放行后台请求，返回 1 部 Phase 1 -> 必须被拦截，不能倒退成 1+ 部或 0 部
+      bgGate.resolve();
+      await ui2.flush();
+      assert.ok(ui2.text().includes('已加载 2 个日期 · 共 7 部'), 'Phase 1 must NOT overwrite SWR snapshot');
+      assert.ok(!ui2.text().includes('1+ 部'), 'must not regress to Phase 1 partial count');
+      assert.ok(ui2.text().includes('正在更新排期…'), 'must keep updating indicator until Phase 2 completes');
+
+      // 后台 Phase 2 完成（8 部）-> 平滑更新并清除更新中提示
+      ui2Listener({
+        success: true,
+        requestId: ui2Calls[0].requestId,
+        todayKey,
+        stage: 'complete',
+        syncing: false,
+        hasMore: false,
+        partial: false,
+        totalLoaded: 8,
+        days: [
+          { dateKey: todayKey, md: todayMd, weekday: '周五', isToday: true, isTomorrow: false, isFuture: false, loaded: true, synced: true, count: 4, items: [makeRow('U1', '待上线大剧1', true), makeRow('U2', '待上线大剧2', true), makeRow('R1', '红蔷薇：寒晴', false), makeRow('R2', '已上线剧2', false)] },
+          { dateKey: tomorrowKey, md: tomorrowMd, weekday: '周六', isToday: false, isTomorrow: true, isFuture: true, loaded: true, synced: true, count: 4, items: [makeRow('T1', '明日剧1', true), makeRow('T2', '明日剧2', true), makeRow('T3', '明日剧3', true), makeRow('T4', '明日剧4', true)] },
+        ],
+        unscheduled: [],
+        undatedReleased: [],
+      });
+      await ui2.flush();
+      assert.ok(ui2.text().includes('已加载 2 个日期 · 共 8 部'));
+      assert.ok(!ui2.text().includes('正在更新排期…'));
+
+      // 切到明日并手动点击「刷新」-> 保留现有数据与选中日期，不被 Phase 1 闪回，Phase 2 完成后一次替换
+      ui2.button('明天').props.onClick();
+      await ui2.flush();
+      assert.ok(ui2.text().includes('明日剧4'));
+
+      ui2.button('刷新').props.onClick();
+      await ui2.flush();
+      assert.equal(ui2Calls.at(-1).forceRefresh, true);
+      assert.ok(ui2.text().includes('已加载 2 个日期 · 共 8 部'), 'manual refresh must NOT flash back to Phase 1 partial count');
+      assert.ok(ui2.text().includes('明日剧4'), 'manual refresh must keep selected date items visible while refreshing');
+      assert.ok(ui2.text().includes('正在更新排期…'));
+
+      ui2Listener({
+        success: true,
+        requestId: ui2Calls.at(-1).requestId,
+        todayKey,
+        stage: 'complete',
+        syncing: false,
+        hasMore: false,
+        partial: false,
+        totalLoaded: 9,
+        days: [
+          { dateKey: todayKey, md: todayMd, weekday: '周五', isToday: true, isTomorrow: false, isFuture: false, loaded: true, synced: true, count: 4, items: [makeRow('U1', '待上线大剧1', true), makeRow('U2', '待上线大剧2', true), makeRow('R1', '红蔷薇：寒晴', false), makeRow('R2', '已上线剧2', false)] },
+          { dateKey: tomorrowKey, md: tomorrowMd, weekday: '周六', isToday: false, isTomorrow: true, isFuture: true, loaded: true, synced: true, count: 5, items: [makeRow('T1', '明日剧1', true), makeRow('T2', '明日剧2', true), makeRow('T3', '明日剧3', true), makeRow('T4', '明日剧4', true), makeRow('T5', '明日刷新新剧5', true)] },
+        ],
+        unscheduled: [],
+        undatedReleased: [],
+      });
+      await ui2.flush();
+      assert.ok(ui2.text().includes('已加载 2 个日期 · 共 9 部'));
+      assert.ok(ui2.text().includes('明日刷新新剧5'), 'manual refresh must keep Tomorrow selected after update');
+      assert.ok(!ui2.text().includes('正在更新排期…'));
+    } finally { ui2.unmount(); }
+
+    // 第 3 次重新挂载：后台刷新失败时保留 SWR 快照不清空，且损坏快照可平滑回落冷启动
+    const ui3 = await mount('NewDramas', {
+      prewarmNewDramas: async () => ({ success: true }),
+      getAccountReservations: async () => ({ success: true, signedIn: false, items: [] }),
+      getNewDramaRecommendations: async () => ({ success: true, items: [], page: 1, hasMore: false }),
+      getNewDramaCalendar: async () => ({ success: false, error: '网络超时' }),
+    }, { active: true }, storage);
+    try {
+      await ui3.flush();
+      ui3.button('上新日历').props.onClick();
+      await ui3.flush();
+      assert.ok(ui3.text().includes('已加载 2 个日期 · 共 9 部'), 'failed background refresh must preserve SWR snapshot');
+      assert.ok(ui3.text().includes('网络超时'), 'failed background refresh must surface non-destructive warning');
+      assert.ok(!ui3.text().includes('正在更新排期…'));
+    } finally { ui3.unmount(); }
+
+    const corruptStorage = memoryStorage({ [CALENDAR_SWR_KEY]: '{corrupt-json' });
+    const ui4 = await mount('NewDramas', {
+      prewarmNewDramas: async () => ({ success: true }),
+      getAccountReservations: async () => ({ success: true, signedIn: false, items: [] }),
+      getNewDramaRecommendations: async () => ({ success: true, items: [], page: 1, hasMore: false }),
+      getNewDramaCalendar: async () => ({
+        success: true,
+        todayKey,
+        stage: 'complete',
+        syncing: false,
+        hasMore: false,
+        partial: false,
+        totalLoaded: 1,
+        days: [{ dateKey: todayKey, md: todayMd, weekday: '周五', isToday: true, isTomorrow: false, isFuture: false, loaded: true, synced: true, count: 1, items: [makeRow('C1', '恢复剧1', false)] }],
+        unscheduled: [],
+        undatedReleased: [],
+      }),
+    }, { active: true }, corruptStorage);
+    try {
+      await ui4.flush();
+      ui4.button('上新日历').props.onClick();
+      await ui4.flush();
+      assert.ok(ui4.text().includes('恢复剧1'), 'corrupted SWR snapshot must self-heal and load fresh data');
+    } finally { ui4.unmount(); }
+  });
+
+  await test('sidebar Module Center button navigates to Settings and smoothly focuses #module-center-card from any page or repeatedly on Settings', async () => {
+    const app = await mount('../App', {
+      getAppInfo: async () => ({ version: '10.7.5' }),
+      getSettings: async () => ({ disabled_modules: [], module_preset: 'full' }),
+      getWindowLayout: async () => 'landscape',
+      getAlwaysOnTop: async () => false,
+    });
+    try {
+      await app.flush();
+      const btn = app.button('模块中心');
+      assert.ok(btn, 'sidebar footer must render Module Center button');
+      assert.equal(btn.props.title, '模块中心');
+      assert.equal(btn.props['aria-label'], '跳转功能模块中心');
+
+      // 1) Click from another page (default browse) -> navigates to settings and sets moduleCenterFocus = 1
+      btn.props.onClick();
+      await app.flush();
+      const settingsMain = app.find(n => n.type === 'main' && n.props?.['data-page'] === 'settings');
+      assert.ok(settingsMain && settingsMain.props.hidden === false, 'clicking Module Center must open Settings page');
+      const settingsEl = app.find(n => n.props && typeof n.props.moduleCenterFocus === 'number');
+      assert.equal(settingsEl?.props?.moduleCenterFocus, 1);
+
+      // 2) Click again while already on Settings -> increments moduleCenterFocus = 2
+      app.button('模块中心').props.onClick();
+      await app.flush();
+      const settingsEl2 = app.find(n => n.props && typeof n.props.moduleCenterFocus === 'number');
+      assert.equal(settingsEl2?.props?.moduleCenterFocus, 2);
+    } finally { app.unmount(); }
+
+    // Verify SettingsPage scrolls #module-center-card into view on each moduleCenterFocus increment while preserving #playback-settings-card
+    const moduleScrolls = [];
+    const playbackScrolls = [];
+    const ui = await mount('Settings', {
+      getSettings: async () => ({ disabled_modules: [], module_preset: 'full', cache_next_episode: true }),
+      getCacheStatus: async () => ({ success: true, totalBytes: 0, totalFiles: 0, categories: [] }),
+    }, { active: true, moduleCenterFocus: 0, playbackSettingsFocus: 0 });
+    try {
+      await ui.flush();
+      const modCard = ui.find(n => n.type === 'section' && n.props?.id === 'module-center-card');
+      const playCard = ui.find(n => n.type === 'fieldset' && n.props?.id === 'playback-settings-card');
+      assert.ok(modCard, '#module-center-card anchor must exist');
+      assert.ok(playCard, '#playback-settings-card anchor must remain intact');
+      modCard.props.ref.current = { scrollIntoView: (opts) => moduleScrolls.push(opts) };
+      playCard.props.ref.current = { scrollIntoView: (opts) => playbackScrolls.push(opts) };
+
+      ui.setProps({ active: true, moduleCenterFocus: 1, playbackSettingsFocus: 0 });
+      ui.advanceTimers(16);
+      await ui.flush();
+      assert.equal(moduleScrolls.length, 1);
+      assert.equal(moduleScrolls[0].behavior, 'smooth');
+      assert.equal(moduleScrolls[0].block, 'start');
+      assert.ok(ui.find(n => n.props?.id === 'module-center-card').props.className.includes('settings-card-focused'));
+
+      // Repeated trigger while already on Settings must scroll again
+      ui.setProps({ active: true, moduleCenterFocus: 2, playbackSettingsFocus: 0 });
+      ui.advanceTimers(16);
+      await ui.flush();
+      assert.equal(moduleScrolls.length, 2);
+
+      // Existing playbackSettingsFocus jump must still work independently
+      ui.setProps({ active: true, moduleCenterFocus: 2, playbackSettingsFocus: 1 });
+      ui.advanceTimers(16);
+      await ui.flush();
+      assert.equal(playbackScrolls.length, 1);
+      assert.equal(playbackScrolls[0].behavior, 'smooth');
+      assert.equal(playbackScrolls[0].block, 'start');
+    } finally { ui.unmount(); }
+
+    // Regression for cross-page rAF race: Settings previously visited (settings !== null), left (active: false),
+    // then re-entered with active: true + moduleCenterFocus: 1 where refreshSettings() replaces settings object before rAF fires
+    const raceScrolls = [];
+    let settingsFetchCount = 0;
+    const raceUi = await mount('Settings', {
+      getSettings: async () => {
+        settingsFetchCount += 1;
+        return { disabled_modules: [], module_preset: 'full', cache_next_episode: true, _rev: settingsFetchCount };
+      },
+      getCacheStatus: async () => ({ success: true, totalBytes: 0, totalFiles: 0, categories: [] }),
+    }, { active: true, moduleCenterFocus: 0, playbackSettingsFocus: 0 });
+    try {
+      await raceUi.flush();
+      assert.equal(settingsFetchCount, 1);
+      // Leave Settings page (active -> false) while keeping mounted settings state
+      raceUi.setProps({ active: false, moduleCenterFocus: 0, playbackSettingsFocus: 0 });
+      await raceUi.flush();
+      const raceCard = raceUi.find(n => n.type === 'section' && n.props?.id === 'module-center-card');
+      assert.ok(raceCard);
+      raceCard.props.ref.current = { scrollIntoView: (opts) => raceScrolls.push(opts) };
+
+      // Re-enter Settings via sidebar Module Center button: flush microtasks FIRST so refreshSettings() replaces settings object before rAF fires
+      raceUi.setProps({ active: true, moduleCenterFocus: 1, playbackSettingsFocus: 0 });
+      await raceUi.flush();
+      assert.equal(settingsFetchCount, 2, 're-entering Settings must have replaced settings object via refreshSettings');
+      raceUi.advanceTimers(16);
+      await raceUi.flush();
+      assert.equal(raceScrolls.length, 1, 'refreshSettings replacing settings object before rAF must NOT swallow scrollIntoView');
+    } finally { raceUi.unmount(); }
+  });
+
+  await test('NewDramas calendar hides bottom load-more button when active day is exhausted even if global hasMore is true (#317)', async () => {
+    const { getShanghaiTodayKey } = await import('./calendarCache.mjs');
+    const todayKey = getShanghaiTodayKey();
+    const tomorrowKey = new Date(Date.parse(`${todayKey}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+    const todayMd = todayKey.slice(5).replace('-', '/');
+    const tomorrowMd = tomorrowKey.slice(5).replace('-', '/');
+    const calls = [];
+    const ui = await mount('NewDramas', {
+      prewarmNewDramas: async () => ({ success: true }),
+      getAccountReservations: async () => ({ success: true, signedIn: false, items: [] }),
+      getNewDramaRecommendations: async () => ({ success: true, items: [], page: 1, hasMore: false }),
+      getNewDramaCalendar: async (opts) => {
+        calls.push(opts);
+        if (opts.loadMore && opts.targetDateKey === tomorrowKey) {
+          return {
+            success: true,
+            todayKey,
+            stage: 'complete',
+            syncing: false,
+            hasMore: true,
+            partial: false,
+            totalLoaded: 3,
+            days: [
+              { dateKey: todayKey, md: todayMd, weekday: '周六', isToday: true, isTomorrow: false, isFuture: false, loaded: true, synced: true, hasMore: false, count: 1, items: [{ series_id: 'T0', series_title: '今日剧', cover: '', episode_count: 10, upcoming: false, publish_time_text: `${todayMd} 08:00` }] },
+              { dateKey: tomorrowKey, md: tomorrowMd, weekday: '周日', isToday: false, isTomorrow: true, isFuture: true, loaded: true, synced: true, hasMore: false, count: 2, items: [{ series_id: 'M1', series_title: '明日剧1', cover: '', episode_count: 0, upcoming: true, publish_time_text: `${tomorrowMd} 10:00` }, { series_id: 'M2', series_title: '明日剧2', cover: '', episode_count: 0, upcoming: true, publish_time_text: `${tomorrowMd} 12:00` }] },
+            ],
+            unscheduled: [],
+            undatedReleased: [],
+          };
+        }
+        return {
+          success: true,
+          todayKey,
+          stage: 'complete',
+          syncing: false,
+          hasMore: true, // global hasMore is true (e.g. another day or releasedCursors), but today's day.hasMore is false
+          partial: false,
+          totalLoaded: 2,
+          days: [
+            { dateKey: todayKey, md: todayMd, weekday: '周六', isToday: true, isTomorrow: false, isFuture: false, loaded: true, synced: true, hasMore: false, count: 1, items: [{ series_id: 'T0', series_title: '今日剧', cover: '', episode_count: 10, upcoming: false, publish_time_text: `${todayMd} 08:00` }] },
+            { dateKey: tomorrowKey, md: tomorrowMd, weekday: '周日', isToday: false, isTomorrow: true, isFuture: true, loaded: true, synced: true, hasMore: true, count: 1, items: [{ series_id: 'M1', series_title: '明日剧1', cover: '', episode_count: 0, upcoming: true, publish_time_text: `${tomorrowMd} 10:00` }] },
+          ],
+          unscheduled: [],
+          undatedReleased: [],
+        };
+      },
+    }, { active: true }, memoryStorage());
+    try {
+      await ui.flush();
+      ui.button('上新日历').props.onClick();
+      await ui.flush();
+      assert.equal(ui.button('加载更多排期'), undefined, 'must NOT render bottom load-more button when active day hasMore=false');
+
+      // Switch to Tomorrow (which has day.hasMore=true) -> per-day load-more button appears, sends targetDateKey, and disappears once exhausted
+      ui.button('明天').props.onClick();
+      await ui.flush();
+      const loadMoreBtn = ui.button('加载更多排期');
+      assert.ok(loadMoreBtn, 'day with hasMore=true must show per-day load-more button');
+      await loadMoreBtn.props.onClick();
+      await ui.flush();
+      assert.equal(calls.at(-1).loadMore, true);
+      assert.equal(calls.at(-1).targetDateKey, tomorrowKey);
+      assert.equal(ui.button('加载更多排期'), undefined, 'load-more button must hide once active day hasMore becomes false');
+      assert.ok(ui.text().includes('明日剧2'));
+    } finally { ui.unmount(); }
+  });
+
+  await test('AccountManagement My Reservations & Detail Drawer convert upstream zh-CN note/schedule text via display-only tc without mutating payloads (#334)', async () => {
+    const accountSrc = fs.readFileSync(path.join(__dirname, 'AccountManagement.jsx'), 'utf8');
+    const drawerSrc = fs.readFileSync(path.join(__dirname, 'SeriesDetailDrawer.jsx'), 'utf8');
+    const newDramasSrc = fs.readFileSync(path.join(__dirname, 'NewDramas.jsx'), 'utf8');
+    assert.match(accountSrc, /row\.note\s*\?\s*tc\(t\(row\.note\)\)/, 'My Reservations row.note must go through tc(t(...))');
+    assert.match(drawerSrc, /detail\.schedule_text\)\s*return\s*tc\(t\(detail\.schedule_text\)\)/, 'SeriesDetailDrawer schedule_text must go through tc(t(...))');
+    assert.match(drawerSrc, /detail\.note\)\s*return\s*tc\(t\(detail\.note\)\)/, 'SeriesDetailDrawer note must go through tc(t(...))');
+    assert.match(newDramasSrc, /item\.schedule_text\s*\?\s*tc\(t\(item\.schedule_text\)\)/, 'NewDramas schedule_text must go through tc(t(...))');
   });
 
   process.exitCode = failures ? 1 : 0;

@@ -6,8 +6,14 @@
  * 比在隐藏窗口里嗅探 DOM 更快，也不会因为一次页面加载失败就等到超时。
  * 接口未公开，字段或可用性可能变化：调用方应保留页面嗅探作为兜底。
  */
+const http = require('node:http');
+const https = require('node:https');
 const axios = require('axios');
 const { normalizeCoverUrl } = require('./cover-url');
+
+// 官网搜索独立使用非复用 HTTP/1.1 连接，避免长连接或 HTTP/2 复用导致翻页假死。
+const WEB_SEARCH_HTTP_AGENT = new http.Agent({ keepAlive: false });
+const WEB_SEARCH_HTTPS_AGENT = new https.Agent({ keepAlive: false });
 
 const SITE_ORIGIN = 'https://hongguoduanju.com';
 const SEARCH_ENDPOINT = `${SITE_ORIGIN}/api/search/result`;
@@ -25,11 +31,12 @@ const cache = new Map();
 const pending = new Map();
 
 class HongguoSearchError extends Error {
-  constructor(message, kind, { fallback = false, cause } = {}) {
+  constructor(message, kind, { fallback = false, noRetry = false, cause } = {}) {
     super(message, cause ? { cause } : undefined);
     this.name = 'HongguoSearchError';
     this.kind = kind; // timeout | upstream | format | input
     this.fallback = fallback;
+    this.noRetry = noRetry === true;
   }
 }
 
@@ -165,6 +172,9 @@ function parseSearchResponse(payload) {
     seen.add(seriesId);
     const rating = ratingOf(video, item);
     const heat = heatOf(video, item);
+    const playRaw = Number(video?.play_cnt ?? video?.play_count ?? item?.play_cnt ?? item?.play_count ?? 0);
+    const favRaw = Number(video?.favorite_count ?? video?.collect_count ?? item?.favorite_count ?? 0);
+    const likeRaw = Number(video?.like_count ?? video?.digg_count ?? item?.like_count ?? 0);
     results.push({
       series_id: seriesId,
       series_title: title,
@@ -174,6 +184,9 @@ function parseSearchResponse(payload) {
       description: cleanText(video?.series_intro || ''),
       ...(rating !== null ? { rating } : {}),
       ...(heat ? { heat } : {}),
+      ...(Number.isFinite(playRaw) && playRaw > 0 ? { play_count: Math.round(playRaw) } : {}),
+      ...(Number.isFinite(favRaw) && favRaw > 0 ? { favorite_count: Math.round(favRaw) } : {}),
+      ...(Number.isFinite(likeRaw) && likeRaw > 0 ? { like_count: Math.round(likeRaw) } : {}),
       url: `${SITE_ORIGIN}/detail?series_id=${seriesId}`,
     });
   }
@@ -223,7 +236,10 @@ async function defaultRequest(keyword, page, { timeout }) {
         'Accept': 'application/json, text/plain, */*',
         'Accept-Language': 'zh-CN,zh;q=0.9',
         'Referer': `${SITE_ORIGIN}/`,
+        'Connection': 'close',
       },
+      httpAgent: WEB_SEARCH_HTTP_AGENT,
+      httpsAgent: WEB_SEARCH_HTTPS_AGENT,
       timeout,
       responseType: 'json',
       maxContentLength: MAX_RESPONSE_BYTES,
@@ -288,7 +304,7 @@ async function searchHongguo(keyword, options = {}) {
         lastError = error instanceof HongguoSearchError
           ? error
           : new HongguoSearchError(`搜索失败：${error?.message || '未知错误'}`, 'upstream', { cause: error });
-        if (lastError.fallback || attempt === retries) break;
+        if (lastError.fallback || lastError.noRetry || attempt === retries) break;
         await delay(RETRY_DELAY_MS * (attempt + 1));
       }
     }

@@ -2,7 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   DOWNLOAD_CODEC_OPTIONS,
+  DOWNLOAD_ENCODER_OPTIONS,
   normalizeDownloadCodec,
+  normalizeDownloadEncoder,
   normalizeMaxConcurrentTranscodes,
   getMaxConcurrentTranscodes,
   getActiveTranscodeCount,
@@ -152,5 +154,84 @@ test('hasHevcEncoder and resolveEncoders report clear error when ffmpeg lacks HE
   } finally {
     _clearEncoderListCache();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('normalizeDownloadEncoder and resolveEncoders honor cpu and explicit gpu preferences', async () => {
+  assert.deepEqual(DOWNLOAD_ENCODER_OPTIONS, ['auto', 'nvenc', 'amf', 'qsv', 'mf', 'videotoolbox', 'vaapi', 'cpu']);
+  assert.equal(normalizeDownloadEncoder(undefined), 'auto');
+  assert.equal(normalizeDownloadEncoder(''), 'auto');
+  assert.equal(normalizeDownloadEncoder('NVENC'), 'nvenc');
+  assert.equal(normalizeDownloadEncoder('cpu'), 'cpu');
+  assert.throws(() => normalizeDownloadEncoder('bogus'), /下载编码器设置无效/);
+
+  const cpuOnly = await resolveEncoders({
+    executable: '/nonexistent/ffmpeg',
+    input: '/tmp/a.mp4',
+    targetCodec: 'h264',
+    fastConversion: true,
+    downloadEncoder: 'cpu',
+    platform: 'win32',
+  });
+  assert.deepEqual(cpuOnly, ['libx264']);
+
+  // Explicit unavailable HEVC GPU falls back cleanly to CPU libx265 only (never unrelated GPUs after libx265).
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hg-hevc-pref-'));
+  const fakeFfmpeg = path.join(dir, 'fake-ffmpeg.sh');
+  try {
+    fs.writeFileSync(fakeFfmpeg, '#!/bin/sh\necho " V..... hevc_amf AMD"\necho " V..... libx265 x265"\n', { mode: 0o755 });
+    _clearEncoderListCache();
+    const fallbackCpu = await resolveEncoders({
+      executable: fakeFfmpeg,
+      input: '/tmp/a.mp4',
+      targetCodec: 'hevc',
+      fastConversion: false,
+      downloadEncoder: 'nvenc',
+      platform: 'win32',
+    });
+    assert.deepEqual(fallbackCpu, ['libx265']);
+  } finally {
+    _clearEncoderListCache();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('shared transcode slots honor exclusiveKey and priority ordering', async () => {
+  setMaxConcurrentTranscodes(2);
+  try {
+    const relBytevc1 = await acquireTranscodeSlot(undefined, undefined, { exclusiveKey: 'bytevc2' });
+    let bytevc2Granted = false;
+    let genericGranted = false;
+    const order = [];
+    const pBytevc2 = acquireTranscodeSlot(undefined, undefined, { exclusiveKey: 'bytevc2', getPriority: () => 1 }).then(rel => {
+      bytevc2Granted = true;
+      order.push('bytevc2-2');
+      return rel;
+    });
+    const pGeneric = acquireTranscodeSlot(undefined, undefined, { getPriority: () => 0 }).then(rel => {
+      genericGranted = true;
+      order.push('generic');
+      return rel;
+    });
+    await new Promise(r => setImmediate(r));
+    // With max=2, generic ffmpeg can run alongside bytevc2, but a second bytevc2 must wait.
+    assert.equal(genericGranted, true);
+    assert.equal(bytevc2Granted, false);
+    assert.equal(getActiveTranscodeCount(), 2);
+
+    // Queue another generic with lower priority and high-priority bytevc2.
+    const relGeneric = await pGeneric;
+    relBytevc1();
+    const relBytevc2 = await pBytevc2;
+    assert.equal(bytevc2Granted, true);
+    assert.deepEqual(order, ['generic', 'bytevc2-2']);
+    relGeneric();
+    relBytevc2();
+    assert.equal(getActiveTranscodeCount(), 0);
+  } finally {
+    setMaxConcurrentTranscodes(1);
   }
 });

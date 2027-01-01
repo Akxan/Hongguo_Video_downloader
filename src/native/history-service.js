@@ -43,6 +43,7 @@ function createHistoryService({
   store,
   hongguo,
   Notification,
+  nativeText = zhCN => zhCN,
   getSettings,
   getSeriesRegistry,
   upsertSeriesRegistry,
@@ -253,9 +254,10 @@ function createHistoryService({
           }
           next.lastCheckError = next.lastSequelCheckError ? `续作检查未完成：${next.lastSequelCheckError}` : '';
           newEpisodes = next.knownTotal > (previousRecord.knownTotal ?? currentSeries.total ?? currentSeries.episodes?.length ?? 0);
-          knownSequels = new Set((previousRecord.sequels || []).map(item => item.series_id));
+          knownSequels = new Set((previousRecord.sequels || []).filter(item => item?.upcoming !== true).map(item => item.series_id));
           rowCandidates = sequelResponse
             ? watchHistory.findSequels(currentSeries, sequelResponse.candidates || sequelResponse.results || [], latestSeason)
+              .filter(item => item.upcoming !== true)
             : [];
           map[sid] = next;
           return true;
@@ -268,9 +270,11 @@ function createHistoryService({
         for (const item of unseenSequels) runContext.notifiedSequelIds.add(item.series_id);
         if ((newEpisodes || unseenSequels.length) && settings.watch_notifications_enabled === true && Notification?.isSupported()) {
           try {
-            const title = currentSeries.series_title || fresh.series_title || '短剧';
-            const notification = new Notification({ title: `${title} 有更新`,
-              body: newEpisodes ? `已更新至 ${next.knownTotal} 集，打开观看记录继续看。` : '发现疑似新一季，打开观看记录查看。' });
+            const title = currentSeries.series_title || fresh.series_title || nativeText('短剧', 'Phim', 'Drama');
+            const notification = new Notification({ title: nativeText(`${title} 有更新`, `${title} có tập mới`, `${title} has updates`),
+              body: newEpisodes
+                ? nativeText(`已更新至 ${next.knownTotal} 集，打开观看记录继续看。`, `Đã cập nhật đến tập ${next.knownTotal}, mở lịch sử xem để xem tiếp.`, `Now updated to episode ${next.knownTotal}. Open watch history to keep watching.`)
+                : nativeText('发现疑似新一季，打开观看记录查看。', 'Có thể đã có phần mới, mở lịch sử xem để kiểm tra.', 'A possible new season was found. Open watch history to view it.') });
             notification.on('click', onNotificationClick);
             notification.show();
           } catch (error) { console.warn('[History] 系统通知不可用:', error.message); }
@@ -312,7 +316,8 @@ function createHistoryService({
         const value = items => Math.min(...items.map(priority));
         return value(a) - value(b) || Math.max(...b.map(row => row.updatedAt)) - Math.max(...a.map(row => row.updatedAt));
       });
-      const end = deadline(BATCH_BUDGET);
+      // A manual run must finish: a budgeted retry would restart from the same head. Items keep their own timeout.
+      const end = selected.force ? Infinity : deadline(BATCH_BUDGET);
       const processed = new Set();
       let checked = 0, failed = 0, skipped = 0;
       send('watch-history-progress', { phase: 'start', total: eligible.length, checked, failed, current: '', remaining: eligible.length });

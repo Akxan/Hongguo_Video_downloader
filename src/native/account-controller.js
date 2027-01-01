@@ -65,6 +65,7 @@ function createAccountController({
         filePath: path.join(app.getPath('userData'), 'account-session.bin'), safeStorage,
         webRequest: webRequest,
         onProgress: progress => send('account-progress', progress),
+        onProfileUpdated: account => send('account-updated', { signedIn: true, profileOnly: true, account }),
         onAccountExpired: () => {
           clearCookies().catch(error => console.warn('[Account] 清除登录 Cookie 失败:', safeMessage(error)));
           send('account-updated', { signedIn: false });
@@ -218,7 +219,7 @@ function createAccountController({
       await current.ensureRestored?.();
       return current.setProgressSync(accountId, enabled);
     }));
-  ipcMain.handle('upload-local-history', (_event, accountId) =>
+  ipcMain.handle('upload-local-history', (_event, accountId, options) =>
     action(async current => {
       const registry = getSeriesRegistry();
       const byId = new Map(registry.map(item => [String(item.series_id), item]));
@@ -242,7 +243,10 @@ function createAccountController({
           updatedAt: Number(row.updatedAt) || 0,
         });
       }
-      return current.uploadLocalHistory(String(accountId || ''), items);
+      const favoriteIds = Array.isArray(options?.favoriteIds) ? options.favoriteIds : undefined;
+      return favoriteIds
+        ? current.uploadLocalHistory(String(accountId || ''), items, { favoriteIds })
+        : current.uploadLocalHistory(String(accountId || ''), items);
     }));
   ipcMain.handle('get-account-history', async (_event, options) => action(current => current.history({ refresh: options?.refresh === true })));
   ipcMain.handle('delete-account-history', async (_event, seriesIds) => action(current => current.deleteHistory(seriesIds)));
@@ -253,6 +257,13 @@ function createAccountController({
   )));
   ipcMain.handle('set-account-favorite', async (_event, seriesId, favorite) => action(current => (
     current.setFavorite(String(seriesId || ''), favorite !== false)
+  )));
+  // 官方「我的 → 追更」：仅读写账号云端追剧书架（bookshelf/video），与官方收藏夹（bookshelf_folder）分离。
+  ipcMain.handle('get-account-follows', async (_event, options) => action(current => (
+    current.follows(options && typeof options === 'object' ? options : {})
+  )));
+  ipcMain.handle('set-account-follow', async (_event, seriesId, following) => action(current => (
+    current.setFollow(String(seriesId || ''), following !== false)
   )));
   ipcMain.handle('move-account-favorite', async (_event, options) => action(current => (
     current.moveFavorite(options && typeof options === 'object' ? options : {})
@@ -334,9 +345,20 @@ function createAccountController({
     return position || null;
   }
 
+  async function readSignedJson(apiPath, params = {}, options = {}) {
+    try {
+      const current = getService();
+      if (typeof current?.readSignedJson !== 'function') return null;
+      return await current.readSignedJson(apiPath, params, options);
+    } catch {
+      return null;
+    }
+  }
+
   return {
     takeResumePosition,
     reportProgress: (...args) => service?.reportProgress(...args),
+    readSignedJson,
     peekWebSession: () => webSession,
     ready: () => webSessionReady,
   };

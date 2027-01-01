@@ -1,9 +1,52 @@
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { buildMergePlan, canUseHardwareFrames } = require('./merge-plan');
 const { localMediaEnv } = require('./child-env');
+const { hardwareEncoderInputArgs } = require('./hardware-encoder');
+
+function buildMergeVideoEncoderArgs(encoder, plan, hardwareFrames, { needsVaapiScale = false } = {}) {
+  const vf = encoder === 'h264_vaapi' && hardwareFrames
+    ? `fps=${plan.fps},settb=1/90000,setpts=PTS-STARTPTS${needsVaapiScale ? ',scale_vaapi=format=nv12:mode=hq' : ''}`
+    : `setsar=1,fps=${plan.fps},settb=1/90000,setpts=PTS-STARTPTS${encoder === 'h264_vaapi' ? ',format=nv12,hwupload' : ''}`;
+  const args = ['-vf', vf, '-c:v', encoder];
+  let usesConstantQuality = false;
+  if (encoder === 'libx264') {
+    const swThreads = Math.min(8, Math.max(4, Math.floor((os.cpus?.()?.length || 4) / 2)));
+    args.push('-preset', 'veryfast', '-threads', String(swThreads));
+  } else if (encoder === 'h264_vaapi') {
+    const parsedQuality = Number.parseInt(process.env?.HONGGUO_VAAPI_QUALITY || '4', 10);
+    const vaapiQuality = Number.isInteger(parsedQuality) && parsedQuality >= 1 && parsedQuality <= 7 ? parsedQuality : 4;
+    const rcMode = String(process.env?.HONGGUO_VAAPI_RC_MODE || 'CQP').trim().toUpperCase();
+    args.push('-quality', String(vaapiQuality), '-async_depth', '4');
+    if (rcMode !== 'VBR') {
+      const parsedQp = Number.parseInt(process.env?.HONGGUO_VAAPI_QP || '22', 10);
+      const qp = Number.isInteger(parsedQp) && parsedQp >= 14 && parsedQp <= 30 ? parsedQp : 22;
+      args.push('-rc_mode', 'CQP', '-qp', String(qp));
+      usesConstantQuality = true;
+    } else {
+      args.push('-rc_mode', 'VBR');
+    }
+  } else if (encoder === 'h264_nvenc') {
+    args.push('-preset', 'p4');
+  } else if (encoder === 'h264_amf') {
+    args.push('-quality', 'speed');
+  } else if (encoder === 'h264_qsv') {
+    args.push('-preset', 'veryfast');
+  }
+  if (!usesConstantQuality) {
+    args.push('-b:v', String(plan.videoBitrate), '-maxrate', String(plan.videoBitrate * 1.5), '-bufsize', String(plan.videoBitrate * 3));
+  }
+  if (encoder !== 'libopenh264') args.push('-profile:v', 'high');
+  if (!hardwareFrames && encoder !== 'h264_vaapi') {
+    args.push('-pix_fmt', encoder === 'h264_qsv' ? 'nv12' : 'yuv420p');
+  }
+  if (encoder !== 'h264_mf') args.push('-bf', '0');
+  args.push('-g', String(Math.round(plan.fps * 2)));
+  return args;
+}
 
 const MERGE_OWNER_FILE = '.hongguo-merge-owner';
 const MERGE_OWNER_PATTERN = /^hongguo-merge-v1:[A-Za-z0-9_-]{1,128}\n$/;
@@ -72,7 +115,7 @@ async function cleanupMergeTemps(directories) {
   }
 }
 
-async function runMerge({ task, ordered, outDir, ffmpegPath, ffprobePath, probe, precheckedInfos, pickEncoder, compatible, update }) {
+async function runMerge({ task, ordered, outDir, ffmpegPath, ffprobePath, probe, precheckedInfos, pickEncoder, onEncoderFallback, compatible, update }) {
   Object.defineProperty(task, 'children', { value: new Set(), configurable: true });
   let temporary, lastUpdate = 0, stageStarted = Date.now();
   task.phaseTimings = {};
@@ -127,10 +170,20 @@ async function runMerge({ task, ordered, outDir, ffmpegPath, ffprobePath, probe,
     }
     const plan = buildMergePlan(infos, { compatible });
     task.totalDuration = plan.totalDuration;
+    task.episodeDurations = infos.map(info => Number(info.duration) || 0);
     task.hasAudio = plan.audioMode !== 'none';
     const normalize = plan.videoMode === 'encode' || plan.audioMode === 'encode' || plan.remux || plan.videoContainer === 'mpegts';
     task.method = plan.videoMode === 'encode' ? '统一视频编码' : plan.audioMode === 'encode' ? '保留画质，仅统一音频' : plan.remux || plan.videoContainer === 'mpegts' ? '无损统一封装' : '无损快速合并';
-    task.codecWarning = plan.videoMode === 'encode' ? '分集编码不一致，按各自原分辨率统一为 H.264；原文件保留' : '';
+    const sameCodec = ['h264', 'hevc'].includes(infos[0].codec)
+      && infos.every(info => info.codec === infos[0].codec && info.video.pix_fmt === infos[0].video.pix_fmt);
+    const sameDimensions = infos.every(info => info.w === infos[0].w && info.h === infos[0].h);
+    task.codecWarning = plan.videoMode === 'encode'
+      ? (compatible && sameCodec && infos[0].codec === 'hevc'
+        ? '兼容模式：将 HEVC 分集转为 H.264；原文件保留'
+        : compatible && sameCodec && infos[0].codec === 'h264' && !sameDimensions
+          ? '兼容模式：分集分辨率不一致，按各自原分辨率统一为 H.264；原文件保留'
+          : '分集编码或规格不一致，按各自原分辨率统一为 H.264；原文件保留')
+      : '';
     task.targetBitrate = plan.videoMode === 'encode' ? plan.videoBitrate : null;
     const estimate = plan.videoMode === 'encode' ? plan.estimatedBytes : task.totalBytes * 1.1;
     const required = estimate * (normalize ? 3.2 : 2.2);
@@ -145,30 +198,39 @@ async function runMerge({ task, ordered, outDir, ffmpegPath, ffprobePath, probe,
       let encoder = plan.videoMode === 'encode' ? await pickEncoder(ffmpegPath, task) : null;
       let hardwareFrames = canUseHardwareFrames(infos, encoder);
       check();
+      const vaapiDevice = process.env?.HONGGUO_VAAPI_DEVICE || '/dev/dri/renderD128';
+      const parsedConcurrency = Number.parseInt(process.env?.HONGGUO_MERGE_CONCURRENCY || '', 10);
       const normalizeAll = async () => {
         stage('preparing', plan.videoMode === 'encode' ? '统一视频编码' : plan.audioMode === 'encode' ? '统一音频' : '无损统一封装');
         const extension = plan.videoContainer === 'mpegts' ? 'ts' : 'mp4';
         const times = ordered.map(() => 0), targets = ordered.map((_, i) => path.join(temporary, `${i}.${extension}`));
         const started = Date.now(); let next = 0, failure;
         task.done = 0; task.progress = 0; task.encoder = encoder || 'copy';
-        task.decoder = hardwareFrames ? 'videotoolbox' : 'software';
+        task.decoder = hardwareFrames ? (encoder === 'h264_vaapi' ? 'vaapi' : 'videotoolbox') : 'software';
         // Two hardware sessions avoid monopolising the device; software uses one bounded four-thread encoder.
-        const concurrency = encoder && encoder !== 'libx264' ? 2 : 1;
+        const defaultConcurrency = encoder && encoder !== 'libx264' ? 2 : 1;
+        const concurrency = Number.isInteger(parsedConcurrency) && parsedConcurrency >= 1 && parsedConcurrency <= 4 ? parsedConcurrency : defaultConcurrency;
         task.concurrency = concurrency; emit(true);
         const worker = async () => {
           while (!failure && next < ordered.length) {
             const i = next++;
             try {
               check();
-              const args = [...(hardwareFrames ? ['-hwaccel', 'videotoolbox', '-hwaccel_output_format', 'videotoolbox_vld'] : []), '-i', ordered[i].path];
+              const inputHwArgs = plan.videoMode === 'encode' && encoder === 'h264_vaapi'
+                ? (hardwareFrames
+                  ? ['-init_hw_device', `vaapi=va:${vaapiDevice}`, '-hwaccel', 'vaapi', '-hwaccel_device', 'va', '-hwaccel_output_format', 'vaapi', '-filter_hw_device', 'va']
+                  : ['-vaapi_device', vaapiDevice])
+                : [
+                  ...(!hardwareFrames && plan.videoMode === 'encode' ? hardwareEncoderInputArgs(encoder) : []),
+                  ...(hardwareFrames ? ['-hwaccel', 'videotoolbox', '-hwaccel_output_format', 'videotoolbox_vld'] : []),
+                ];
+              const args = [...inputHwArgs, '-i', ordered[i].path];
               if (plan.audioMode === 'encode' && !infos[i].audio) args.push('-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo');
               args.push('-map', '0:v:0');
               if (plan.audioMode !== 'none') args.push('-map', infos[i].audio ? '0:a:0' : '1:a:0');
               if (plan.videoMode === 'encode') {
-                args.push('-vf', `setsar=1,fps=${plan.fps},settb=1/90000,setpts=PTS-STARTPTS`,
-                  '-c:v', encoder, ...(encoder === 'libx264' ? ['-preset', 'veryfast', '-threads', '4'] : []),
-                  '-b:v', String(plan.videoBitrate), '-maxrate', String(plan.videoBitrate * 1.5), '-bufsize', String(plan.videoBitrate * 3),
-                  '-profile:v', 'high', ...(hardwareFrames ? [] : ['-pix_fmt', 'yuv420p']), '-bf', '0', '-g', String(Math.round(plan.fps * 2)));
+                const needsVaapiScale = encoder === 'h264_vaapi' && hardwareFrames && infos[i].video?.pix_fmt !== 'yuv420p';
+                args.push(...buildMergeVideoEncoderArgs(encoder, plan, hardwareFrames, { needsVaapiScale }));
               } else {
                 args.push('-c:v', 'copy');
                 if (plan.videoContainer === 'mpegts') args.push('-bsf:v', 'hevc_mp4toannexb');
@@ -205,6 +267,7 @@ async function runMerge({ task, ordered, outDir, ffmpegPath, ffprobePath, probe,
             hardwareFrames = false;
             task.codecWarning = '硬件解码不可用，已切换常规解码；仍使用硬件编码';
           } else {
+            onEncoderFallback?.(encoder);
             task.codecWarning = '硬件编码不可用，已完整切换软件编码；原文件保留';
             encoder = 'libx264';
           }
@@ -241,4 +304,4 @@ async function runMerge({ task, ordered, outDir, ffmpegPath, ffprobePath, probe,
     task.elapsedSeconds = (Date.now() - task.startTime) / 1000;
   }
 }
-module.exports = { runMerge, stopMergeChildren, publishMergedOutput, cleanupMergeTemps, createMergeTemporary, MERGE_OWNER_FILE };
+module.exports = { runMerge, stopMergeChildren, publishMergedOutput, cleanupMergeTemps, createMergeTemporary, buildMergeVideoEncoderArgs, MERGE_OWNER_FILE };

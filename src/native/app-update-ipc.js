@@ -1,7 +1,11 @@
 /**
  * IPC handlers for in-app update checking, downloading, cancellation, and installation.
  */
-const { DOWNLOAD_PAGE_URL } = require('./app-update');
+const {
+  DOWNLOAD_PAGE_URL,
+  R2_LATEST_MANIFEST_URL,
+  R2_MIRROR_ORIGIN,
+} = require('./app-update');
 function registerAppUpdateIpc({
   ipcMain,
   app,
@@ -33,12 +37,15 @@ function registerAppUpdateIpc({
   bumpUpdateDownloadGeneration,
   getInstallBlocker,
 }) {
+  if (proc.platform === 'win32') {
+    require('./win-portable-updater').cleanupPreviousBridge({ env: proc.env });
+  }
   let updateRequest = null;
 
   function isWinPortableSelfReplace() {
     if (proc.platform !== 'win32') return false;
-    const { resolvePortableExePath } = require('./win-portable-updater');
-    return Boolean(resolvePortableExePath({ platform: proc.platform, env: proc.env }));
+    const { resolvePortableUpdateTarget } = require('./win-portable-updater');
+    return Boolean(resolvePortableUpdateTarget({ platform: proc.platform, env: proc.env, execPath: proc.execPath }));
   }
 
   function appUpdateSupport() {
@@ -87,9 +94,12 @@ function registerAppUpdateIpc({
           installBlocker: getInstallBlocker,
           emit: state => sendToRenderer('app-update-state', state),
           env: proc.env,
+          execPath: proc.execPath,
           pid: proc.pid,
+          ppid: proc.ppid,
           platform: proc.platform,
           quitApp: () => app.quit(),
+          getConcurrency: () => getCurrentSettings().app_update_concurrency,
         });
         setAppUpdateInstallerRef(installer);
         return installer;
@@ -116,6 +126,7 @@ function registerAppUpdateIpc({
         installBlocker: getInstallBlocker,
         emit: state => sendToRenderer('app-update-state', state),
         macSelfReplace,
+        getConcurrency: () => getCurrentSettings().app_update_concurrency,
       });
       setAppUpdateInstallerRef(installer);
     }
@@ -180,12 +191,42 @@ function registerAppUpdateIpc({
           clearTimeout(timer);
         }
       };
+      const isTrustedMirrorManifestUrl = rawUrl => {
+        if (!rawUrl) return true;
+        try {
+          const parsed = new URL(String(rawUrl));
+          return Boolean(R2_MIRROR_ORIGIN) && parsed.origin === R2_MIRROR_ORIGIN && parsed.pathname === '/latest.json';
+        } catch {
+          return false;
+        }
+      };
+      const isValidManifestObject = data => Boolean(
+        data && typeof data === 'object' && !Array.isArray(data)
+        && (typeof data.tag_name === 'string' || data.draft === true || data.prerelease === true),
+      );
       const checkLatest = async () => {
         const apiUrl = 'https://api.github.com/repos/Akxan/Hongguo_Video_downloader/releases/latest';
         const webUrl = 'https://github.com/Akxan/Hongguo_Video_downloader/releases/latest';
+        const mirrorHeaders = { Accept: 'application/json', 'User-Agent': 'Hongguo-Drama-Update-Check' };
+        // This repository has no mirror and no download site (see app-update.js): the mirror tier only runs when
+        // a mirror is configured, and upstream's download-site version tier is not carried over, so the check
+        // only ever asks this repository's GitHub API and release page.
+        const mirrorEnabled = Boolean(R2_LATEST_MANIFEST_URL);
         const apiHeaders = { Accept: 'application/vnd.github+json', 'User-Agent': 'Hongguo-Drama-Update-Check' };
         const webHeaders = { Accept: 'application/json', 'User-Agent': 'Hongguo-Drama-Update-Check' };
         if (getSessionFetch()) {
+          if (mirrorEnabled) {
+            try {
+              const mirrorRes = await fetchViaSession(R2_LATEST_MANIFEST_URL, mirrorHeaders);
+              if (mirrorRes && mirrorRes.ok && isTrustedMirrorManifestUrl(mirrorRes.url)) {
+                const text = await mirrorRes.text();
+                if (text.length <= 256 * 1024) {
+                  const parsed = JSON.parse(text);
+                  if (isValidManifestObject(parsed)) return { data: parsed };
+                }
+              }
+            } catch {}
+          }
           try {
             const apiRes = await fetchViaSession(apiUrl, apiHeaders);
             if (apiRes && apiRes.ok) {
@@ -211,6 +252,15 @@ function registerAppUpdateIpc({
             if (text.length <= 1024 * 1024) return { data: JSON.parse(text) };
           }
           throw new Error(`Unexpected status ${webRes.status}`);
+        }
+        if (mirrorEnabled) {
+          try {
+            const mirrorRes = await axios.get(R2_LATEST_MANIFEST_URL, {
+              timeout: 10000, maxRedirects: 0, maxContentLength: 256 * 1024,
+              headers: mirrorHeaders,
+            });
+            if (isValidManifestObject(mirrorRes?.data)) return { data: mirrorRes.data };
+          } catch {}
         }
         return axios.get(apiUrl, {
           timeout: 10000, maxRedirects: 0, maxContentLength: 1024 * 1024,

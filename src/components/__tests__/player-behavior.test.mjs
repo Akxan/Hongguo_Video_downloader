@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { transformSync } from 'esbuild';
 import * as shortcuts from '../../shortcuts.js';
+import { formatMessage } from '../../i18n/translator.mjs';
 import * as playerHelpers from '../playerHelpers.mjs';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -112,7 +113,7 @@ function mountPlayer(props, { api, softwareDecode = false, savedSoftwareDecode, 
   react.useLayoutEffect = react.useEffect;
 
   const modules = {
-    '../i18n': { t: value => value, useLanguage() {} },
+    '../i18n': { t: formatMessage, useLanguage() {} },
     'react-dom': { createPortal: element => element },
     './useFloatingPlayer': () => ({ floating: false, toggle() {}, attachSlot: {} }),
     './useDialogKeyboard': () => {},
@@ -161,6 +162,7 @@ function mountPlayer(props, { api, softwareDecode = false, savedSoftwareDecode, 
     module, exports: module.exports,
     require(id) {
       if (id === 'react') return react;
+      if (id === '../moduleContext') return { useModuleEnabled: () => true, isModuleEnabledSync: () => true };
       if (id in modules) return modules[id];
       throw new Error(`Unexpected import: ${id}`);
     },
@@ -305,6 +307,7 @@ function mountSettings() {
       if (id === 'react') return react;
       if (id === '../i18n') return { t: value => value, useLanguage() {} };
       if (id === '../sidebarModules.mjs') return { writePureWatchMode: value => value === true };
+      if (id === '../moduleContext') return { setActiveModuleState() {}, useModuleEnabled: () => true, isModuleEnabledSync: () => true };
       if (id === './danmakuSource.mjs') return { useDanmakuSource: () => 'official', writeDanmakuSource() {} };
       if (id === './qualityModel.mjs') return qualityModel;
       if (id === './useDialogKeyboard') return () => {};
@@ -406,6 +409,44 @@ test('S/D use the real configured speed step for repeated keyboard changes', asy
 test('the speed-step label follows the current slower and faster bindings', () => {
   const page = mountShortcutSettings({ slower: 'j', faster: 'k' });
   assert.ok(page.find(node => node.type === 'span' && node.children?.includes('J / K 倍速调节')));
+});
+
+test('customizable volume shortcuts adjust video volume, handle mute transitions, and show volume notice', async () => {
+  const page = mountPlayer({ active: true, target: { seriesId: 's1', vidIndex: 1, autoplay: true } }, {
+    api: playerApi(), shortcuts: realShortcuts({ volumeUp: 'shift+arrowup', volumeDown: 'numpadsubtract' }),
+  });
+  await tick(); await tick();
+  page.render();
+  const media = page.video().props.ref.current;
+  const pressKey = (key, code, shiftKey = false) => {
+    const event = new Event('keydown', { cancelable: true });
+    Object.defineProperties(event, { key: { value: key }, code: { value: code }, shiftKey: { value: shiftKey }, repeat: { value: false } });
+    page.window.dispatchEvent(event);
+    page.render();
+  };
+  media.volume = 0.1;
+  media.muted = false;
+  pressKey('-', 'NumpadSubtract');
+  assert.equal(media.volume, 0.05);
+  assert.equal(media.muted, false);
+  assert.ok(page.find(node => node.props?.className === 'player-rate-notice' && node.children?.includes('音量 5%')));
+  pressKey('-', 'NumpadSubtract');
+  assert.equal(media.volume, 0);
+  assert.equal(media.muted, true);
+  assert.ok(page.find(node => node.props?.className === 'player-rate-notice' && node.children?.includes('音量 0%')));
+  pressKey('ArrowUp', 'ArrowUp', true);
+  assert.equal(media.volume, 0.05);
+  assert.equal(media.muted, false);
+  assert.ok(page.find(node => node.props?.className === 'player-rate-notice' && node.children?.includes('音量 5%')));
+  page.unmount();
+});
+
+test('shortcut settings expose volume up and volume down bindings under unified shortcut controls', () => {
+  const page = mountShortcutSettings({ volumeUp: 'numpadadd', volumeDown: 'numpadsubtract' });
+  assert.ok(page.find(node => node.type === 'span' && node.children?.includes('增大音量')));
+  assert.ok(page.find(node => node.type === 'span' && node.children?.includes('减小音量')));
+  assert.ok(page.find(node => node.type === 'button' && node.children?.includes('小键盘 +')));
+  assert.ok(page.find(node => node.type === 'button' && node.children?.includes('小键盘 -')));
 });
 
 test('saving playback settings dispatches the retained-player sync event', async () => {
@@ -619,4 +660,56 @@ test('Linux defaults to software decoding unless explicitly disabled by saved pr
   linuxExplicitAuto.render();
   assert.equal(playerControls(linuxExplicitAuto).props.decoderMode, 'auto');
   linuxExplicitAuto.unmount();
+});
+
+test('immersive mode respects seriesLocked when finishing mid-series or the last episode', async () => {
+  let switchedSeries = 0;
+  const twoEpisodeApi = playerApi({
+    getSeriesEpisodes: async () => ({
+      success: true,
+      data: {
+        series_id: 's1',
+        series_title: '剧',
+        total: 2,
+        completedCount: 2,
+        episodes: [
+          { vid: 'v1', vid_index: 1, status: 'completed', fileUrl: 'hongguo-local://f/token1', locked: false },
+          { vid: 'v2', vid_index: 2, status: 'completed', fileUrl: 'hongguo-local://f/token2', locked: false },
+        ],
+      },
+    }),
+  });
+  const page = mountPlayer({
+    active: true,
+    immersive: true,
+    seriesLocked: true,
+    onImmersiveEpisodeEnded: () => { switchedSeries += 1; },
+    target: { seriesId: 's1', vidIndex: 1, autoplay: true },
+  }, { api: twoEpisodeApi });
+  await tick(); await tick();
+  page.render();
+  const video1 = page.video();
+  const media1 = video1.props.ref.current;
+  media1.paused = false;
+  video1.props.onLoadedMetadata({ currentTarget: media1 });
+  video1.props.onPlaying({ currentTarget: media1 });
+  media1.ended = true;
+  video1.props.onEnded({ currentTarget: media1 });
+  await tick(); await tick();
+  page.render();
+  assert.equal(switchedSeries, 0, 'locked immersive playback must advance within the current series instead of switching dramas');
+  assert.equal(playerControls(page).props.currentIndex, 2);
+
+  // Now finish the last episode (episode 2 of 2) while still locked
+  const video2 = page.video();
+  const media2 = video2.props.ref.current;
+  media2.paused = false;
+  video2.props.onLoadedMetadata({ currentTarget: media2 });
+  video2.props.onPlaying({ currentTarget: media2 });
+  media2.ended = true;
+  video2.props.onEnded({ currentTarget: media2 });
+  await tick(); await tick();
+  page.render();
+  assert.equal(switchedSeries, 0, 'locked immersive playback at the last episode must stay on the current series');
+  page.unmount();
 });

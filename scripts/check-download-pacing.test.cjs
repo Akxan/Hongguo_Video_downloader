@@ -108,3 +108,59 @@ test('quitting clears the scheduler timer without starting waiting work', async 
     h.context.quitCleanup = Promise.resolve(); h.pump(); await h.advance(1000);
     assert.deepEqual(h.started, ['1']); assert.equal(h.timers.every(timer => timer.cleared), true);
 });
+
+test('downloads continue without waiting for transcode concurrency slots (3 downloads + 2 transcodes)', async () => {
+    const h = fixture(3);
+    h.context.MAX_CONCURRENT_TRANSCODES = 2;
+    const releasers = [];
+    h.context.executeDownload = (task, { releaseNetworkSlot } = {}) => {
+        const pending = deferred();
+        h.started.push(task.id);
+        h.running.push(pending);
+        releasers.push(releaseNetworkSlot);
+        return pending.promise;
+    };
+    for (let i = 1; i <= 6; i += 1) h.add(`x${i}`, `xifan:${i}`);
+    h.pump();
+    assert.deepEqual(h.started, ['x1', 'x2', 'x3']);
+    const postCount = () => vm.runInContext('activePostProcessing', h.context);
+    // All three downloads finish transfer and enter transcoding/post-processing: next three downloads must start immediately.
+    releasers[0]();
+    releasers[1]();
+    releasers[2]();
+    assert.equal(postCount(), 3);
+    assert.deepEqual(h.started, ['x1', 'x2', 'x3', 'x4', 'x5', 'x6']);
+    for (let i = 0; i < h.running.length; i++) await h.finish(i);
+    assert.equal(postCount(), 0);
+});
+
+test('post-processing backpressure pauses new downloads once in-flight post-processing reaches high-watermark limit', async () => {
+    const h = fixture(3);
+    h.context.MAX_POST_PROCESSING_BACKPRESSURE = 2;
+    const releasers = [];
+    h.context.executeDownload = (task, { releaseNetworkSlot } = {}) => {
+        const pending = deferred();
+        h.started.push(task.id);
+        h.running.push(pending);
+        releasers.push(releaseNetworkSlot);
+        return pending.promise;
+    };
+    h.add('x1', 'xifan:1'); h.add('x2', 'xifan:2'); h.add('x3', 'xifan:3'); h.add('x4', 'xifan:4');
+    h.pump();
+    assert.deepEqual(h.started, ['x1', 'x2', 'x3']);
+    const postCount = () => vm.runInContext('activePostProcessing', h.context);
+    // Two tasks finish network transfer and enter post-processing; third stays downloading, fourth must wait.
+    releasers[0]();
+    assert.equal(postCount(), 1);
+    assert.deepEqual(h.started, ['x1', 'x2', 'x3', 'x4']);
+    h.add('x5', 'xifan:5');
+    releasers[1]();
+    assert.equal(postCount(), 2);
+    h.pump();
+    assert.deepEqual(h.started, ['x1', 'x2', 'x3', 'x4']);
+    // Finishing one post-processing task relieves backpressure and starts x5.
+    await h.finish(0);
+    assert.equal(postCount(), 1);
+    assert.deepEqual(h.started, ['x1', 'x2', 'x3', 'x4', 'x5']);
+    for (let i = 1; i < h.running.length; i++) await h.finish(i);
+});

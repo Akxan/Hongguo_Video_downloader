@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { gunzipSync } = require('node:zlib');
+const sourcePolicy = require('./source-policy');
 const {
   createHostPicker,
   createSpareDevicePool,
@@ -331,3 +333,175 @@ test('appRaceSource cools down EMPTY_RESPONSE batch routes so subsequent batch c
   assert.equal(routesUsed[countBefore], 'video_tab', 'should skip cooling preload/player and start directly on video_tab');
 });
 
+test('source policy updates apply immediately to race order, fields, auth and cached models', async () => {
+  const calls = [];
+  const race = createAppRaceSource({
+    edgeHosts: ['api5-normal-sinfonlinea.fqnovel.com', 'api5-normal-sinfonlineb.fqnovel.com'],
+    preloadHosts: ['reading.snssdk.com'],
+    hedgeDelaysMs: [0, 5000, 5000],
+    registerPacingMs: 0,
+    registerDevice: async () => ({
+      device_id: '9001', iid: '9101', cdid: '00000000-0000-4000-8000-000000000009',
+    }),
+    requestJson: async (url, options) => {
+      calls.push({ url, method: options.method, headers: options.headers, body: options.data });
+      return { code: 0, data: { '1004': { '555': { video_model: { video_id: 'v555' } } } } };
+    },
+    resolveAppPlayModel: async (_model, vid) => ({
+      url: 'https://v.fqnovelvod.com/555.mp4',
+      codec: 'h264',
+      width: 1080,
+      height: 1920,
+      quality: '1080p',
+      vid,
+    }),
+  });
+  try {
+    sourcePolicy.setPolicy(sourcePolicy.normalizePolicy({
+      revision: 2,
+      routes: [
+        { id: 'video_tab', enabled: false }, { id: 'player_b', enabled: false },
+        { id: 'player_a', enabled: false }, { id: 'model_0', enabled: false },
+        { id: 'model_1', enabled: false }, { id: 'legacy', enabled: false },
+        {
+          id: 'preload_current', order: 0, auth: 'v5',
+          url: 'https://reading.snssdk.com/novel/player/multi_video_model/preload/v1',
+          values: { version_code: '75555', version_name: '7.5.5.55' },
+          body: { 'biz_param.device_level': 4 },
+        },
+      ],
+    }));
+    const first = await race.fetchAppRacePlayUrl('555');
+    assert.equal(first.raceRoute, 'preload_current');
+    const firstUrl = new URL(calls[0].url);
+    assert.equal(firstUrl.hostname, 'reading.snssdk.com');
+    assert.equal(firstUrl.searchParams.get('version_code'), '75555');
+    assert.equal(JSON.parse(gunzipSync(calls[0].body)).biz_param.device_level, 4);
+    assert.ok(calls[0].headers['x-medusa']);
+
+    sourcePolicy.setPolicy(sourcePolicy.normalizePolicy({
+      revision: 3,
+      routes: [
+        { id: 'preload_current', enabled: false },
+        { id: 'player_b', enabled: false }, { id: 'player_a', enabled: false },
+        { id: 'model_0', enabled: false }, { id: 'model_1', enabled: false },
+        { id: 'legacy', enabled: false },
+        {
+          id: 'video_tab', order: 0, auth: 'v5',
+          url: 'https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/video_tab/multi_video_model/v1/',
+          values: { version_code: '76666', version_name: '7.6.6.66' },
+        },
+      ],
+    }));
+    const before = calls.length;
+    const second = await race.fetchAppRacePlayUrl('555');
+    assert.equal(second.raceRoute, 'video_tab');
+    assert.equal(second.raceBatchHit, undefined, 'policy revision change must invalidate cached models');
+    const secondUrl = new URL(calls[before].url);
+    assert.equal(secondUrl.pathname, '/reading/bookapi/video_tab/multi_video_model/v1/');
+    assert.equal(secondUrl.searchParams.get('version_code'), '76666');
+    assert.ok(calls[before].headers['x-medusa'], 'policy revision > 1 must activate current V5 video_tab auth');
+  } finally {
+    sourcePolicy.setPolicy(null);
+  }
+});
+
+
+test('race uses one single-episode fallback only after every planned request returned empty', async () => {
+  const singlePath = '/reading/bookapi/video_tab/video_model/v1/';
+  const run = async (refuse = false) => {
+    const calls = [];
+    let regSeq = 0;
+    const race = createAppRaceSource({
+      registerPacingMs: 0,
+      registerDevice: async () => {
+        regSeq += 1;
+        return { device_id: String(1000 + regSeq), iid: String(2000 + regSeq), cdid: 'fixture' };
+      },
+      requestJson: async (url, options, deadline) => {
+        const parsed = new URL(url);
+        calls.push({ path: parsed.pathname, deviceId: parsed.searchParams.get('device_id'), deadline });
+        if (parsed.pathname === singlePath) return { code: 0, data: { video_model: JSON.stringify({ vid: '101' }) } };
+        if (refuse && calls.length === 1) return { code: 403 };
+        throw Object.assign(new Error('empty'), { code: 'EMPTY_RESPONSE' });
+      },
+      resolveAppPlayModel: async model => ({ url: 'https://example.com/' + model.vid }),
+    });
+    const fetch = race.fetchAppRacePlayUrl('101');
+    if (refuse || sourcePolicy.getPolicy().revision > 1) {
+      await assert.rejects(fetch);
+      assert.equal(calls.some(call => call.path === singlePath), false);
+    } else {
+      const result = await fetch;
+      assert.equal(result.url, 'https://example.com/101');
+      assert.equal(result.raceRoute, 'single_tab');
+      assert.equal(calls.length, 4);
+      assert.equal(calls.at(-1).path, singlePath);
+      assert.equal(calls.at(-1).deadline, calls[0].deadline);
+      assert.equal(calls.at(-1).deviceId, calls[1].deviceId, 'should prefer non-video_tab device not marked bad');
+    }
+  };
+  await run();
+  await run(true);
+  try {
+    sourcePolicy.setPolicy({ revision: 2, routes: [{ id: 'video_tab', enabled: false }] });
+    await run();
+  } finally { sourcePolicy.setPolicy(null); }
+});
+
+test('single-episode fallback caches current vid and short-circuits next episodes without draining device pool', async () => {
+  const singlePath = '/reading/bookapi/video_tab/video_model/v1/';
+  const calls = [];
+  let registrations = 0;
+  let singleShouldFail = false;
+  let currentNow = 100000;
+  const race = createAppRaceSource({
+    now: () => currentNow,
+    registerPacingMs: 0,
+    routeCooldownMs: 60000,
+    registerDevice: async () => {
+      registrations += 1;
+      return { device_id: String(2000 + registrations), iid: String(3000 + registrations), cdid: 'fixture' };
+    },
+    requestJson: async (url) => {
+      const parsed = new URL(url);
+      const vid = parsed.searchParams.get('video_id') || 'unknown';
+      calls.push({ path: parsed.pathname, vid });
+      if (parsed.pathname === singlePath) {
+        if (singleShouldFail) throw Object.assign(new Error('empty'), { code: 'EMPTY_RESPONSE' });
+        return { code: 0, data: { video_model: JSON.stringify({ vid }) } };
+      }
+      throw Object.assign(new Error('empty'), { code: 'EMPTY_RESPONSE' });
+    },
+    resolveAppPlayModel: async model => ({ url: 'https://example.com/' + model.vid }),
+  });
+
+  // First episode probes 3 normal routes, then recovers on single_tab.
+  const ep1 = await race.fetchAppRacePlayUrl('101');
+  assert.equal(ep1.raceRoute, 'single_tab');
+  assert.equal(calls.length, 4);
+  const regsAfterEp1 = registrations;
+
+  // Re-fetching ep1 hits model cache with zero network calls.
+  const ep1Cached = await race.fetchAppRacePlayUrl('101');
+  assert.equal(ep1Cached.raceBatchHit, true);
+  assert.equal(calls.length, 4);
+
+  // Subsequent episodes within cooldown go straight to single_tab without 3 empty probes or device churn.
+  for (const nextVid of ['102', '103', '104']) {
+    const before = calls.length;
+    const res = await race.fetchAppRacePlayUrl(nextVid);
+    assert.equal(res.raceRoute, 'single_tab');
+    assert.equal(res.url, 'https://example.com/' + nextVid);
+    assert.equal(calls.length - before, 1, 'should issue only 1 single_tab call during cooldown');
+    assert.equal(calls.at(-1).path, singlePath);
+  }
+  assert.equal(registrations, regsAfterEp1, 'device pool should stay healthy with no extra registrations');
+
+  // Once cooldown expires, normal probing resumes.
+  currentNow += 61000;
+  const beforeExpiry = calls.length;
+  const ep5 = await race.fetchAppRacePlayUrl('105');
+  assert.equal(ep5.raceRoute, 'single_tab');
+  assert.equal(calls.length - beforeExpiry, 4);
+});

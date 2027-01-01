@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { SHORTCUT_ACTIONS, SHORTCUT_SPEED_STEPS, DEFAULT_SHORTCUTS, formatShortcut, readShortcuts, saveShortcuts, shortcutKey, subscribeShortcuts, validateShortcuts } from '../shortcuts';
 import BossKeySettings from './BossKeySettings';
 
-export default function ShortcutSettings({ active = true }) {
+export default function ShortcutSettings({ active = true, showBossKey = true }) {
   useLanguage();
   const capturedKey = useRef(null);
   const [bindings, setBindings] = useState(readShortcuts);
@@ -32,7 +32,7 @@ export default function ShortcutSettings({ active = true }) {
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setRecording(null); setError(''); return; }
     if (event.key === 'Shift') return;
     const key = shortcutKey(event);
-    if (!key) { if (event.key === 'Enter') event.preventDefault(); setError('请选择字母、数字、方向键或空格；可加 Shift（Shift + 空格保留给输入法）'); return; }
+    if (!key) { if (event.key === 'Enter') event.preventDefault(); setError('请选择字母、数字、方向键、空格或常用符号键（-、=、[、]、,、.、小键盘 +/-）；可加 Shift（Shift + 空格保留给输入法）'); return; }
     event.preventDefault(); event.stopPropagation();
     capturedKey.current = event.code || event.key;
     const next = { ...readShortcuts(), [action.id]: key };
@@ -61,7 +61,7 @@ export default function ShortcutSettings({ active = true }) {
         </button>
       </div>)}
       <div className="shortcut-footer-grid">
-        <BossKeySettings active={active} />
+        {showBossKey && <BossKeySettings active={active} />}
         <label className="shortcut-settings-row shortcut-rate-step" htmlFor="shortcut-speed-step">
           <span>{rateLabel}</span>
           <select id="shortcut-speed-step" className="input-field select-field" value={bindings.speedStep}

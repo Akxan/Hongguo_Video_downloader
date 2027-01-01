@@ -10,6 +10,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('text-export-done', listener);
     return () => ipcRenderer.removeListener('text-export-done', listener);
   },
+  onTextExportProgress: cb => {
+    const listener = (_event, data) => cb(data);
+    ipcRenderer.on('text-export-progress', listener);
+    return () => ipcRenderer.removeListener('text-export-progress', listener);
+  },
   setStealthMode: enabled => ipcRenderer.invoke('set-stealth-mode', enabled),
   getWindowOpacity: () => ipcRenderer.invoke('get-window-opacity'),
   setWindowOpacity: value => ipcRenderer.invoke('set-window-opacity', value),
@@ -79,6 +84,45 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('source-pack-status', listener);
     return () => ipcRenderer.removeListener('source-pack-status', listener);
   },
+  // AI 与本机 Agent 播放诊断自愈、本地受控桥接、策略导入与去重上传
+  aiDetectEngines: () => ipcRenderer.invoke('ai-detect-engines'),
+  aiGetConfig: () => ipcRenderer.invoke('ai-get-config'),
+  aiSaveConfig: payload => ipcRenderer.invoke('ai-save-config', payload),
+  aiTestEngine: draft => ipcRenderer.invoke('ai-test-engine', draft),
+  aiDiagnoseStrategy: options => ipcRenderer.invoke('ai-diagnose-strategy', options),
+  aiCancelDiagnose: () => ipcRenderer.invoke('ai-diagnose-cancel'),
+  onAiDiagnoseProgress: cb => {
+    const listener = (_event, progress) => cb(progress);
+    ipcRenderer.on('ai-diagnose-progress', listener);
+    return () => ipcRenderer.removeListener('ai-diagnose-progress', listener);
+  },
+  strategyTestCandidate: payload => ipcRenderer.invoke('strategy-test-candidate', payload),
+  strategyApplyOverride: payload => ipcRenderer.invoke('strategy-apply-override', payload),
+  strategyRestoreOfficial: () => ipcRenderer.invoke('strategy-restore-official'),
+  strategyGetWorkspace: () => ipcRenderer.invoke('strategy-get-workspace'),
+  strategyBuildExternalPrompt: options => ipcRenderer.invoke('strategy-build-external-prompt', options),
+  strategySaveCustom: payload => ipcRenderer.invoke('strategy-save-custom', payload),
+  strategyDeleteCustom: id => ipcRenderer.invoke('strategy-delete-custom', id),
+  strategyParseImport: input => ipcRenderer.invoke('strategy-parse-import', input),
+  strategyPickImportFile: () => ipcRenderer.invoke('strategy-pick-import-file'),
+  strategyCheckDuplicate: payload => ipcRenderer.invoke('strategy-check-duplicate', payload),
+  strategyUpload: payload => ipcRenderer.invoke('strategy-upload', payload),
+  strategyGetPendingDraft: () => ipcRenderer.invoke('strategy-get-pending-draft'),
+  strategyDismissPendingDraft: () => ipcRenderer.invoke('strategy-dismiss-pending-draft'),
+  localBridgeStatus: () => ipcRenderer.invoke('local-bridge-status'),
+  localBridgeStart: () => ipcRenderer.invoke('local-bridge-start'),
+  localBridgeStop: () => ipcRenderer.invoke('local-bridge-stop'),
+  localBridgeRotateToken: () => ipcRenderer.invoke('local-bridge-rotate-token'),
+  onStrategyDraftReceived: cb => {
+    const listener = (_event, draft) => cb(draft);
+    ipcRenderer.on('strategy-draft-received', listener);
+    return () => ipcRenderer.removeListener('strategy-draft-received', listener);
+  },
+  onLocalBridgeStatus: cb => {
+    const listener = (_event, status) => cb(status);
+    ipcRenderer.on('local-bridge-status', listener);
+    return () => ipcRenderer.removeListener('local-bridge-status', listener);
+  },
   checkAppUpdate: () => ipcRenderer.invoke('check-app-update'),
   openAppUpdate: () => ipcRenderer.invoke('open-app-update'),
   openDownloadPage: () => ipcRenderer.invoke('open-download-page'),
@@ -110,6 +154,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 红果解析与下载
   hongguoResolve: (input) => ipcRenderer.invoke('hongguo-resolve', input),
   hongguoDownloadBatch: (payload) => ipcRenderer.invoke('hongguo-download-batch', payload),
+  exportDanmakuOnly: (payload) => ipcRenderer.invoke('export-danmaku-only', payload),
+  pauseTextExport: (requestId) => ipcRenderer.invoke('pause-text-export', requestId),
+  resumeTextExport: (requestId) => ipcRenderer.invoke('resume-text-export', requestId),
+  cancelTextExport: (requestId) => ipcRenderer.invoke('cancel-text-export', requestId),
   downloadSeriesToNas: (seriesId, quality, options) => ipcRenderer.invoke('download-series-to-nas', seriesId, quality, options),
   onNasExportDone: cb => {
     const listener = (_event, data) => cb(data);
@@ -124,6 +172,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   dislikeSeries: (seriesId, disliked) => ipcRenderer.invoke('dislike-series', seriesId, disliked),
   saveTastePreferences: (payload) => ipcRenderer.invoke('save-taste-preferences', payload),
   searchSeries: (keyword, options) => ipcRenderer.invoke('search-series', keyword, options),
+  onSearchSeriesUpdate: (cb) => {
+    const listener = (_event, payload) => cb(payload);
+    ipcRenderer.on('search-series-update', listener);
+    return () => ipcRenderer.removeListener('search-series-update', listener);
+  },
   searchSeriesMore: (keyword, options) => ipcRenderer.invoke('search-series-more', keyword, options),
   findSeriesSequels: (seriesId, options) => ipcRenderer.invoke('find-series-sequels', seriesId, options),
   searchResolve: (seriesId, options) => ipcRenderer.invoke('search-resolve', seriesId, options),
@@ -158,10 +211,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 兼容模式（HEVC -> H.264 转码，解决「黑屏有声」）
   transcodeForPlayback: (payload) => ipcRenderer.invoke('transcode-for-playback', payload),
   promoteTranscodeForPlayback: (payload) => ipcRenderer.invoke('promote-transcode-for-playback', payload),
+  prepareGroupMovie: payload => ipcRenderer.invoke('prepare-group-movie', payload),
+  releaseGroupMovie: id => ipcRenderer.invoke('release-group-movie', id),
   checkCompatCache: (payload) => ipcRenderer.invoke('check-compat-cache', payload),
   cancelTranscodeForPlayback: (payload) => ipcRenderer.invoke('cancel-transcode-for-playback', payload),
   compatCacheStatus: () => ipcRenderer.invoke('compat-cache-status'),
   clearCompatCache: () => ipcRenderer.invoke('clear-compat-cache'),
+  appCacheStatus: () => ipcRenderer.invoke('app-cache-status'),
+  clearAppCache: (target = 'all') => ipcRenderer.invoke('clear-app-cache', target),
   decodeCapability: () => ipcRenderer.invoke('decode-capability'),
   onTranscodeProgress: (cb) => {
     const listener = (_e, data) => cb(data);
@@ -181,6 +238,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   exportCustomSources: () => ipcRenderer.invoke('export-custom-sources'),
   getMediaSources: () => ipcRenderer.invoke('get-media-sources'),
   setBuiltinSourceEnabled: (id, enabled) => ipcRenderer.invoke('set-builtin-source-enabled', id, enabled),
+  getSiteAuthStatus: () => ipcRenderer.invoke('get-site-auth-status'),
+  openSiteAuthLogin: siteId => ipcRenderer.invoke('open-site-auth-login', siteId),
+  logoutSiteAuth: siteId => ipcRenderer.invoke('logout-site-auth', siteId),
+  onSiteAuthUpdated: cb => {
+    const listener = (_event, status) => cb(status);
+    ipcRenderer.on('site-auth-updated', listener);
+    return () => ipcRenderer.removeListener('site-auth-updated', listener);
+  },
   onMediaSourcesChanged: cb => {
     const listener = () => cb();
     ipcRenderer.on('media-sources-changed', listener);
@@ -188,6 +253,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   browseCategories: () => ipcRenderer.invoke('browse-categories'),
   browseList: (options) => ipcRenderer.invoke('browse-list', options),
+  prewarmNewDramas: () => ipcRenderer.invoke('new-dramas-prewarm'),
+  getNewDramaRecommendations: (options) => ipcRenderer.invoke('new-dramas-recommend', options),
+  getNewDramaCalendar: (options) => ipcRenderer.invoke('new-dramas-calendar', options),
+  onNewDramaCalendarUpdate: (cb) => {
+    const listener = (_event, payload) => cb(payload);
+    ipcRenderer.on('new-dramas-calendar-update', listener);
+    return () => ipcRenderer.removeListener('new-dramas-calendar-update', listener);
+  },
+  getNewDramaReservations: (options) => ipcRenderer.invoke('new-dramas-reservations', options),
   playSeries: (payload) => ipcRenderer.invoke('play-series', payload),
   onNavigate: (cb) => {
     const listener = (_e, data) => cb(data);
@@ -199,10 +273,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getSeriesProgress: () => ipcRenderer.invoke('get-series-progress'),
   warmSeriesProgress: (seriesId) => ipcRenderer.invoke('warm-series-progress', seriesId),
   getSeriesEpisodes: (seriesId) => ipcRenderer.invoke('get-series-episodes', seriesId),
-  downloadSingleEpisode: (seriesId, vidIndex, quality) =>
-    ipcRenderer.invoke('download-single-episode', seriesId, vidIndex, quality),
-  downloadFollowingEpisodes: (seriesId, vidIndex, quality) =>
-    ipcRenderer.invoke('download-following-episodes', seriesId, vidIndex, quality),
+  downloadSingleEpisode: (seriesId, vidIndex, quality, options) =>
+    options === undefined
+      ? ipcRenderer.invoke('download-single-episode', seriesId, vidIndex, quality)
+      : ipcRenderer.invoke('download-single-episode', seriesId, vidIndex, quality, options),
+  downloadFollowingEpisodes: (seriesId, vidIndex, quality, options) =>
+    options === undefined
+      ? ipcRenderer.invoke('download-following-episodes', seriesId, vidIndex, quality)
+      : ipcRenderer.invoke('download-following-episodes', seriesId, vidIndex, quality, options),
   savePlaybackPosition: (seriesId, vidIndex, currentTime, metadata) =>
     ipcRenderer.invoke('save-playback-position', seriesId, vidIndex, currentTime, metadata),
   getPlaybackPosition: (seriesId) => ipcRenderer.invoke('get-playback-position', seriesId),
@@ -225,7 +303,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // 红果账号
   setProgressSync: (accountId, enabled) => ipcRenderer.invoke('set-progress-sync', accountId, enabled),
-  uploadLocalHistory: (accountId) => ipcRenderer.invoke('upload-local-history', accountId),
+  uploadLocalHistory: (accountId, options) => (
+    options === undefined
+      ? ipcRenderer.invoke('upload-local-history', accountId)
+      : ipcRenderer.invoke('upload-local-history', accountId, options)
+  ),
   onAccountProgress: (cb) => {
     const listener = (_event, data) => cb(data);
     ipcRenderer.on('account-progress', listener);
@@ -247,6 +329,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAccountFavorites: () => ipcRenderer.invoke('get-account-favorites'),
   getAccountFolderFavorites: (folderId, folderName) => ipcRenderer.invoke('get-account-folder-favorites', folderId, folderName),
   setAccountFavorite: (seriesId, favorite) => ipcRenderer.invoke('set-account-favorite', seriesId, favorite),
+  getAccountFollows: (options) => ipcRenderer.invoke('get-account-follows', options),
+  setAccountFollow: (seriesId, following) => ipcRenderer.invoke('set-account-follow', seriesId, following),
   moveAccountFavorite: (options) => ipcRenderer.invoke('move-account-favorite', options),
   createAccountFolder: (name) => ipcRenderer.invoke('create-account-folder', name),
   renameAccountFolder: (folderId, name) => ipcRenderer.invoke('rename-account-folder', folderId, name),
@@ -274,7 +358,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // 一键合并
   getFfmpegStatus: () => ipcRenderer.invoke('get-ffmpeg-status'),
+  inspectMergeSeries: (seriesId) => ipcRenderer.invoke('inspect-merge-series', seriesId),
   mergeSeries: (seriesId, outputName, options) => ipcRenderer.invoke('merge-series', seriesId, outputName, options),
+  mergeSeriesBatch: (seriesIds, options) => ipcRenderer.invoke('merge-series-batch', seriesIds, options),
+  cancelMergeBatch: () => ipcRenderer.invoke('cancel-merge-batch'),
+  getMergeBatchStatus: () => ipcRenderer.invoke('get-merge-batch-status'),
+  onMergeBatchProgress: (cb) => {
+    const listener = (_e, data) => cb(data);
+    ipcRenderer.on('merge-batch-progress', listener);
+    return () => ipcRenderer.removeListener('merge-batch-progress', listener);
+  },
   cancelMerge: (id) => ipcRenderer.invoke('cancel-merge', id),
   getMergeTasks: () => ipcRenderer.invoke('get-merge-tasks'),
   deleteMergeTask: (id) => ipcRenderer.invoke('delete-merge-task', id),
@@ -315,11 +408,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setEpisodePanelOpen: (value) => ipcRenderer.invoke('set-episode-panel-open', value),
   getSettings: () => ipcRenderer.invoke('get-settings'),
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
+  detectHardwareEncoders: (options) => ipcRenderer.invoke('detect-hardware-encoders', options),
   onStorageError: (cb) => {
     const listener = (_e, data) => cb(data);
     ipcRenderer.on('storage-error', listener);
     return () => ipcRenderer.removeListener('storage-error', listener);
   },
+  retrySaveStore: () => ipcRenderer.invoke('retry-save-store'),
 
   // 网络代理
   getProxyStatus: () => ipcRenderer.invoke('get-proxy-status'),
@@ -355,6 +450,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   retryTask: (taskId) => ipcRenderer.invoke('retry-task', taskId),
   retryTasks: (taskIds) => ipcRenderer.invoke('retry-tasks', taskIds),
   openFolder: (taskId) => ipcRenderer.invoke('open-folder', taskId),
+  openExportFolder: (dirPath) => ipcRenderer.invoke('open-export-folder', dirPath),
   showInFolder: (filePath) => ipcRenderer.invoke('show-in-folder', filePath),
   openEpisodeExternal: (seriesId, vidIndex) => ipcRenderer.invoke('open-episode-external', seriesId, vidIndex),
 

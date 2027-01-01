@@ -1,6 +1,13 @@
 import React from 'react';
-import { t, useLanguage } from '../i18n';
+import { t, tc as rawTc, matchesDramaQuery as rawMatchesDramaQuery, translateMetric, useLanguage } from '../i18n';
+const tc = v => (typeof rawTc === 'function' ? rawTc(v) : v);
+const matchesDramaQuery = (text, q) => (
+  typeof rawMatchesDramaQuery === 'function'
+    ? rawMatchesDramaQuery(text, q)
+    : String(text || '').toLowerCase().includes(String(q || '').trim().toLowerCase())
+);
 import { Film, X, Trash2, Zap } from './icons';
+import { formatRatingText, formatHeatText, formatFavoriteText, formatPlayCountText } from './seriesMetrics.mjs';
 
 function SeriesPicker({
   seriesList,
@@ -29,7 +36,7 @@ function SeriesPicker({
   onClearCompatCache,
 }) {
   useLanguage();
-  const normalizedQuery = pickerQuery.trim().toLowerCase();
+  const trimmedQuery = pickerQuery.trim();
   return (
     <div className="series-picker">
       <div className="series-picker-head">
@@ -49,7 +56,7 @@ function SeriesPicker({
       <div className="series-picker-list">
         {seriesList.length === 0 && <div className="series-picker-empty">{t("还没有剧集")}</div>}
         {seriesList
-          .filter((s) => !normalizedQuery || (s.series_title || '').toLowerCase().includes(normalizedQuery))
+          .filter((s) => !trimmedQuery || matchesDramaQuery(s.series_title || '', trimmedQuery))
           .map((s) => {
             const isActive = String(s.series_id) === String(activeSeriesId);
             const dl = downloadedMap[String(s.series_id)];
@@ -77,9 +84,15 @@ function SeriesPicker({
                   {s.cover ? <img src={s.cover} alt="" loading="lazy" /> : <Film size={14} />}
                 </div>
                 <div className="series-row-body">
-                  <div className="series-row-title">{s.series_title}</div>
+                  <div className="series-row-title">{tc(s.series_title)}</div>
                   <div className="series-row-sub">
-                    {t(dl && dl.completed > 0 ? `已下载 ${dl.completed}/${dl.total} 集` : `共 ${(s.episodes || []).length} 集 · 未下载`)}
+                    {[
+                      t(dl && dl.completed > 0 ? `已下载 ${dl.completed}/${dl.total} 集` : `共 ${(s.episodes || []).length} 集 · 未下载`),
+                      formatRatingText(s.rating) ? `★ ${translateMetric(formatRatingText(s.rating))}` : '',
+                      formatHeatText(s) ? translateMetric(formatHeatText(s)) : '',
+                      formatFavoriteText(s.favorite_count) ? translateMetric(formatFavoriteText(s.favorite_count)) : '',
+                      formatPlayCountText(s.play_count) ? translateMetric(formatPlayCountText(s.play_count)) : '',
+                    ].filter(Boolean).join(' · ')}
                   </div>
                 </div>
                 {isActive && <span className="series-row-cur">{t("当前")}</span>}

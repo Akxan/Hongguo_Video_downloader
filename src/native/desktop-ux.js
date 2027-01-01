@@ -118,6 +118,7 @@ function createDesktopUxController({
   iconPath = '',
   appTitle = '红果短剧',
   getAppTitle = null,
+  isEnabled = () => true,
 }) {
   let opacity = MAX_OPACITY;
   let passthrough = false;
@@ -178,13 +179,15 @@ function createDesktopUxController({
     if (appTitle === '红果短剧') {
       if (interfaceLanguage === 'en') return 'Hongguo Drama';
       if (interfaceLanguage === 'zh-TW') return '紅果短劇';
+      if (interfaceLanguage === 'vi') return 'Hồng Quả';
     }
     return appTitle;
   }
 
-  function trayLabel(zhCN, en, zhTW = zhCN) {
+  function trayLabel(zhCN, en, zhTW = zhCN, vi = en) {
     if (interfaceLanguage === 'en') return en;
     if (interfaceLanguage === 'zh-TW') return zhTW;
+    if (interfaceLanguage === 'vi') return vi;
     return zhCN;
   }
 
@@ -192,21 +195,21 @@ function createDesktopUxController({
     if (!tray || tray.isDestroyed?.() || !Menu?.buildFromTemplate) return;
     const title = currentAppTitle();
     const items = [
-      { label: trayLabel(`显示 ${title}`, `Show ${title}`, `顯示 ${title}`), click: () => showMainWindow() },
+      { label: trayLabel(`显示 ${title}`, `Show ${title}`, `顯示 ${title}`, `Hiện ${title}`), click: () => showMainWindow() },
     ];
     if (passthrough) {
-      items.push({ label: trayLabel('关闭鼠标穿透', 'Disable Click-Through', '關閉滑鼠穿透'), click: () => setMousePassthrough(false) });
+      items.push({ label: trayLabel('关闭鼠标穿透', 'Disable Click-Through', '關閉滑鼠穿透', 'Tắt xuyên chuột'), click: () => setMousePassthrough(false) });
     }
     if (isStealthEnabled()) {
-      items.push({ label: trayLabel('退出隐身小窗', 'Exit Mini Window', '離開隱身小窗'), click: () => onExitStealth() });
+      items.push({ label: trayLabel('退出隐身小窗', 'Exit Mini Window', '離開隱身小窗', 'Thoát cửa sổ nhỏ'), click: () => onExitStealth() });
     }
     items.push({ type: 'separator' });
-    items.push({ label: trayLabel(`退出 ${title}`, `Quit ${title}`, `結束 ${title}`), click: () => onQuit() });
+    items.push({ label: trayLabel(`退出 ${title}`, `Quit ${title}`, `結束 ${title}`, `Thoát ${title}`), click: () => onQuit() });
     tray.setContextMenu(Menu.buildFromTemplate(items));
   }
 
   function setInterfaceLanguage(language) {
-    interfaceLanguage = ['zh-CN', 'zh-TW', 'en'].includes(language) ? language : 'zh-CN';
+    interfaceLanguage = ['zh-CN', 'zh-TW', 'en', 'vi'].includes(language) ? language : 'zh-CN';
     if (tray && !tray.isDestroyed?.()) {
       tray.setToolTip?.(currentAppTitle());
       updateTrayMenu();
@@ -399,6 +402,10 @@ function createDesktopUxController({
     if (normalized && !registered && globalShortcut?.register) {
       return { success: false, error: '该全局快捷键已被其他程序占用，请换一个组合键' };
     }
+    if (!normalized && passthrough) {
+      const hasRecoveryTray = Boolean(tray && !tray.isDestroyed?.() && (trayHasVisibleIcon || !iconPath));
+      if (!hasRecoveryTray) setMousePassthrough(false);
+    }
     if (persist) {
       try { saveSettingsPatch?.({ mouse_passthrough_key: normalized }); } catch {}
     }
@@ -452,8 +459,8 @@ function createDesktopUxController({
     if (onPortraitFitRestore) {
       onPortraitFitRestore({ layout: targetLayout, bounds: targetBounds });
     } else if (targetBounds) {
-      const minW = targetLayout === 'portrait' ? 420 : 900;
-      const minH = targetLayout === 'portrait' ? 560 : 620;
+      const minW = targetLayout === 'portrait' ? 340 : 640;
+      const minH = targetLayout === 'portrait' ? 480 : 440;
       win.setMinimumSize?.(Math.min(minW, targetBounds.width), Math.min(minH, targetBounds.height));
       win.setBounds(targetBounds);
     }
@@ -488,7 +495,7 @@ function createDesktopUxController({
     if (onPortraitFitApply) {
       onPortraitFitApply({ previousBounds: preFitBounds, previousLayout: preFitLayout, bounds });
     } else {
-      win.setMinimumSize?.(Math.min(420, bounds.width), Math.min(560, bounds.height));
+      win.setMinimumSize?.(Math.min(340, bounds.width), Math.min(480, bounds.height));
       win.setBounds(bounds);
     }
     portraitFitted = true;
@@ -539,6 +546,7 @@ function createDesktopUxController({
 
   function handleWindowClose(event) {
     if (isQuitting()) return false;
+    if (typeof isEnabled === 'function' && !isEnabled()) return false;
     if (getSettings?.()?.tray_enabled === true) {
       const result = hideToTray();
       if (result?.success) {
@@ -572,16 +580,30 @@ function createDesktopUxController({
 
   function dispose() {
     setKeepAwake(false);
+    const win = mainWin();
     if (passthrough) {
-      try { mainWin()?.setIgnoreMouseEvents?.(false); } catch {}
+      try { win?.setIgnoreMouseEvents?.(false); } catch {}
       if (previousAlwaysOnTop !== null) {
-        try { mainWin()?.setAlwaysOnTop?.(previousAlwaysOnTop); } catch {}
+        try { win?.setAlwaysOnTop?.(previousAlwaysOnTop); } catch {}
       }
       passthrough = false;
       previousAlwaysOnTop = null;
+      try { notifyPassthrough(); } catch {}
     }
-    portraitFitted = false;
-    preFitBounds = null;
+    if (opacity !== MAX_OPACITY) {
+      try { setOpacity(MAX_OPACITY); } catch { opacity = MAX_OPACITY; }
+    }
+    if (portraitFitted) {
+      try { restorePortraitWindow(); } catch {
+        portraitFitted = false;
+        preFitBounds = null;
+      }
+    } else {
+      preFitBounds = null;
+    }
+    if (!isQuitting() && win && typeof win.isVisible === 'function' && !win.isVisible()) {
+      try { showMainWindow(); } catch {}
+    }
     if (passthroughKey && passthroughShortcutRegistered && globalShortcut?.unregister) {
       try { globalShortcut.unregister(passthroughKey); } catch {}
     }

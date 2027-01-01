@@ -1,4 +1,5 @@
-import { t, useLanguage } from '../i18n';
+import { t, tc as rawTc, useLanguage } from '../i18n';
+const tc = v => (typeof rawTc === 'function' ? rawTc(v) : v);
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Pause, Settings as SettingsIcon, PictureInPicture, Moon, Sun, Lock, Unlock } from './icons';
 import './PlayerControls.css';
@@ -8,6 +9,7 @@ import { DanmakuSettings } from './CommentDanmaku';
 import { formatClock, formatQualityMeta, PICTURE_MODES, PICTURE_MODE_META, normalizePictureMode, nextPictureMode } from '../playerDisplay.mjs';
 import { ONLINE_QUALITY_OPTIONS, onlineQualityLabel } from './qualityModel.mjs';
 import { normalizeSeriesSkipSettings, SERIES_SKIP_SECONDS_MAX } from './playerHelpers.mjs';
+import SeasonSwitcher from './SeasonSwitcher';
 
 const formatTime = seconds => {
   const value = Math.max(0, Math.floor(seconds || 0));
@@ -16,7 +18,40 @@ const formatTime = seconds => {
 const Icon = ({ children }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{t(children)}</svg>;
 const RATE_PRESETS = [4, 3, 2, 1.5, 1.25, 1, 0.75, 0.5];
 
-export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAULT_SHORTCUTS, onToggleFullscreen, videoRef, stageRef, source, available, floating = false, onToggleFloating, continuing = false, autoContinue = false, holdSpeedActive = false, rate, onRateChange, onSeek, onError, pictureMode = 'fit', onPictureModeChange, portrait = false, windowFill = false, onWindowFill, lightsOff = false, onToggleLightsOff, seriesTitle = '', episodes = [], currentIndex, onEpisodeChange, onlineQuality = 'auto', supportsOnlineQuality = false, onQualityChange, onOpenSettings, episodesOpen = false, onOpenEpisodes, onOpenDownloads, cacheNext = false, autoNext = false, autoDelete = false, playbackSettingsBusy = false, onToggleCacheNext, onToggleAutoNext, onToggleAutoDelete, onControlsHiddenChange, decoderMode = 'auto', onDecoderChange, decoderBusy = false, immersive = false, seriesLocked = false, onToggleSeriesLock, seriesSkip = { intro: 0, outro: 0 }, onSeriesSkipChange, windowOpacity = 1, onWindowOpacityChange, mousePassthrough = false, mousePassthroughKey = 'CommandOrControl+Shift+T', onToggleMousePassthrough, portraitFitted = false, onFitPortraitWindow, onSaveScreenshot, onSendDanmaku }) {
+function GroupSeek({ group, currentIndex, media, available, onGroupSeek }) {
+  const drag = useRef(null);
+  const [preview, setPreview] = useState(null);
+  const items = group.playable;
+  const position = Math.max(0, items.findIndex(ep => ep.vid_index === currentIndex));
+  const value = preview ?? (position + (media.duration ? Math.min(1, media.time / media.duration) : 0));
+  const index = Math.min(items.length - 1, Math.floor(value));
+  const description = t('第 {0} 大集 · 原第 {1} 集 · {2}%', [group.number, items[index]?.vid_index, Math.round((value - index) * 100)]);
+  const commit = raw => {
+    const target = Math.min(items.length - 1, Math.floor(raw));
+    if (items[target]) onGroupSeek(items[target], raw - target);
+  };
+  return <div className="player-group-track">
+    <input className="player-controls-seek" type="range" aria-label={t("大集播放进度")} aria-valuetext={description}
+      title={description} min="0" max={items.length} step="0.001" value={value} disabled={!available || !media.duration || !items.length}
+      onPointerDown={event => { drag.current = event.pointerId; event.currentTarget.setPointerCapture(event.pointerId); }}
+      onChange={event => {
+        const raw = event.currentTarget.valueAsNumber;
+        if (drag.current === null) commit(raw);
+        else setPreview(raw);
+      }}
+      onPointerUp={event => {
+        if (drag.current !== event.pointerId) return;
+        drag.current = null;
+        commit(event.currentTarget.valueAsNumber);
+        setPreview(null);
+      }}
+      onLostPointerCapture={() => { drag.current = null; setPreview(null); }} />
+    {items.length <= 80 && <div className="player-group-ticks" style={{backgroundSize: (100 / items.length) + '% 100%'}} />}
+    {preview !== null && <output>{description}</output>}
+  </div>;
+}
+
+export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAULT_SHORTCUTS, onToggleFullscreen, videoRef, stageRef, source, available, floating = false, onToggleFloating, continuing = false, autoContinue = false, holdSpeedActive = false, rate, onRateChange, onSeek, onError, pictureMode = 'fit', onPictureModeChange, portrait = false, windowFill = false, onWindowFill, lightsOff = false, onToggleLightsOff, seriesId = '', seriesTitle = '', episodes = [], currentIndex, onEpisodeChange, onSelectSeason, switchingSeasonId = '', grouping, onGroupSeek, movieClip, onlineQuality = 'auto', supportsOnlineQuality = false, onQualityChange, onOpenSettings, episodesOpen = false, onOpenEpisodes, onOpenDownloads, cacheNext = false, autoNext = false, autoDelete = false, playbackSettingsBusy = false, onToggleCacheNext, onToggleAutoNext, onToggleAutoDelete, onControlsHiddenChange, decoderMode = 'auto', onDecoderChange, decoderBusy = false, immersive = false, seriesLocked = false, onToggleSeriesLock, seriesSkip = { intro: 0, outro: 0 }, onSeriesSkipChange, windowOpacity = 1, onWindowOpacityChange, mousePassthrough = false, mousePassthroughKey = 'CommandOrControl+Shift+T', onToggleMousePassthrough, portraitFitted = false, onFitPortraitWindow, onSaveScreenshot, onSendDanmaku }) {
   useLanguage();
   const mobile = window.electronAPI?.platform === 'android';
   const [danmakuDraft, setDanmakuDraft] = useState('');
@@ -42,6 +77,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
   const episodeButtonRef = useRef(null);
   const qualityButtonRef = useRef(null);
   const [selectionHeight, setSelectionHeight] = useState(360);
+  const prevSeriesIdRef = useRef(String(seriesId || ''));
   const danmakuPanelRef = useRef(null);
   const danmakuButtonRef = useRef(null);
   const [danmakuHeight, setDanmakuHeight] = useState(300);
@@ -61,7 +97,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
   const idleDeadlineRef = useRef(0);
   const explicitPlayKeyAtRef = useRef(-Infinity);
   const expanded = fullscreen || windowFill;
-  const nextEpisode = episodes.find(episode => episode.vid_index > currentIndex && !episode.locked);
+  const nextEpisode = grouping ? grouping.next : episodes.find(episode => episode.vid_index > currentIndex && !episode.locked);
 
   useEffect(() => {
     const next = { intro: String(seriesSkip.intro), outro: String(seriesSkip.outro) };
@@ -288,8 +324,8 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
       const next = {
         paused: video.paused,
         ended: video.ended,
-        time: Number.isFinite(video.currentTime) ? video.currentTime : 0,
-        duration: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0,
+        time: Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime - (movieClip?.start || 0)) : 0,
+        duration: movieClip?.duration ?? (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0),
         muted: video.muted,
         volume: video.volume,
         width: available ? video.videoWidth : 0,
@@ -308,7 +344,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
     events.forEach(name => video.addEventListener(name, sync));
     sync();
     return () => events.forEach(name => video.removeEventListener(name, sync));
-  }, [videoRef, source, available]);
+  }, [videoRef, source, available, movieClip]);
 
   useEffect(() => {
     const stageDocument = stageRef.current?.ownerDocument || document;
@@ -369,10 +405,19 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
   }, [danmakuOpen, floating, stageRef]);
 
   useEffect(() => {
+    const nextSid = String(seriesId || '');
+    const prevSid = prevSeriesIdRef.current;
+    if (nextSid) prevSeriesIdRef.current = nextSid;
+    if (prevSid && nextSid && prevSid !== nextSid) {
+      setSelectionPanel(panel => (panel === 'episodes' ? null : panel));
+    }
+  }, [seriesId]);
+
+  useEffect(() => {
     if (!selectionPanel) return;
     const stageDocument = stageRef.current?.ownerDocument || document;
     const stageWindow = stageDocument.defaultView || window;
-    const selected = selectionRef.current?.querySelector('[aria-current="true"], [aria-pressed="true"]');
+    const selected = selectionRef.current?.querySelector('.player-episode-grid [aria-current="true"], [aria-current="true"], [aria-pressed="true"]');
     if (keyboardOpenRef.current) selected?.focus({ preventScroll: true });
     selected?.scrollIntoView({ block: 'nearest' });
     const measure = () => {
@@ -494,18 +539,20 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
   return (
     <div className={`player-controls ${immersive ? 'player-controls-immersive' : ''} ${effectiveControlsHidden ? 'controls-hidden' : ''}`} role="group" aria-label={t("视频播放控制")}>
       {expanded && <div className="player-now-playing" aria-label={t("当前播放信息")}>
-        <div className="player-now-title"><strong title={seriesTitle}>{(seriesTitle || t('正在播放'))}</strong><span>{t("第 {0} 集", [currentIndex])}</span></div>
+        <div className="player-now-title"><strong title={tc(seriesTitle)}>{(tc(seriesTitle) || t('正在播放'))}</strong><span>{grouping && t('大集 {0}/{1} · 原', [grouping.active.number, grouping.groups.length])}{t("第 {0} 集", [currentIndex])}</span></div>
         <div className="player-now-meta">{t(formatQualityMeta(media.width, media.height))}</div>
         <time className="player-clock" dateTime={clock} aria-label={t(`当前时间 ${clock}`)}>{t(clock)}</time>
       </div>}
       <div ref={controlsRef} className="player-controls-bar" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-      <input className="player-controls-seek" type="range" aria-label={t("播放进度")} aria-valuetext={`${formatTime(media.time)} / ${formatTime(media.duration)}`} min="0" max={media.duration || 0} step="0.1" value={Math.min(media.time, media.duration)} disabled={!available || !media.duration} onChange={seek} />
+      {grouping ? <GroupSeek key={currentIndex} group={grouping.active} currentIndex={currentIndex}
+        available={available} media={media} onGroupSeek={onGroupSeek} /> :
+        <input className="player-controls-seek" type="range" aria-label={t("播放进度")} aria-valuetext={`${formatTime(media.time)} / ${formatTime(media.duration)}`} min="0" max={media.duration || 0} step="0.1" value={Math.min(media.time, media.duration)} disabled={!available || !media.duration} onChange={seek} />}
       <div className="player-controls-row">
         <button type="button" data-player-control aria-label={t(media.paused ? '播放' : '暂停')} title={t(`播放/暂停（${formatShortcut(shortcuts.play, t)}）`)} disabled={!available} onClick={togglePlay}>{media.paused ? <Play size={18} /> : <Pause size={18} />}</button>
-        <button type="button" data-player-control aria-label={t("下一集")} title={t(`下一集（${formatShortcut(shortcuts.next, t)}）`)} disabled={!nextEpisode} onClick={() => nextEpisode && onEpisodeChange(nextEpisode.vid_index)}>
+        <button type="button" data-player-control aria-label={grouping ? t("下一大集") : t("下一集")} title={grouping ? t("下一大集") : t(`下一集（${formatShortcut(shortcuts.next, t)}）`)} disabled={!nextEpisode} onClick={() => nextEpisode && onEpisodeChange(nextEpisode.vid_index)}>
           <Icon><path d="m5 4 11 8-11 8V4Zm14 0v16" /></Icon>
         </button>
-        <span className="player-controls-time">{t(formatTime(media.time))} / {t(formatTime(media.duration))}</span>
+        <span className="player-controls-time">{grouping && t('大集 {0} · 原{1}　', [grouping.active.number, currentIndex])}{t(formatTime(media.time))} / {t(formatTime(media.duration))}</span>
         {danmaku && <div className="player-controls-danmaku">
           <button type="button" data-player-menu className={`danmaku-icon-button ${danmaku.enabled ? 'danmaku-enabled' : ''}`} aria-label={t(`${danmaku.enabled ? '关闭' : '开启'}${danmaku.sourceKind === 'official' ? '时间轴弹幕' : '本集评论'}`)} aria-pressed={danmaku.enabled}
             title={t(danmaku.supported ? (danmaku.sourceKind === 'official' ? '按视频时间展示时间轴弹幕' : '依次展示本集评论，与视频时间无对应') : '仅红果来源的当前集支持弹幕')} disabled={!danmaku.supported} onClick={danmaku.toggle}><span className="danmaku-symbol" aria-hidden="true">{t("弹")}<span className="danmaku-state-mark" /></span></button>
@@ -579,8 +626,28 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
           </span>}
           {selectionPanel === 'episodes' && <div className="player-controls-popover player-episode-popover" role="dialog" aria-label={t("选集面板")} style={{ maxHeight: selectionHeight }}>
             <div className="player-popover-heading"><strong>{t("选集")}</strong><span>{t("第 {0} 集 / 共 {1} 集", [currentIndex, episodes.length])}</span></div>
+            {seriesId && typeof onSelectSeason === 'function' && (
+              <SeasonSwitcher
+                seriesId={seriesId}
+                active={selectionPanel === 'episodes'}
+                switchingId={switchingSeasonId}
+                variant="popover"
+                disableUpcoming
+                hintText="共 {0} 季"
+                onSelectSeason={season => {
+                  if (!season || season.upcoming) return;
+                  onSelectSeason(season);
+                }}
+              />
+            )}
             <div className="player-episode-grid">
-              {episodes.map(episode => <button type="button" key={episode.vid_index} aria-label={t(`播放第 ${episode.vid_index} 集`)} aria-current={episode.vid_index === currentIndex ? 'true' : undefined}
+              {grouping && grouping.groups.map(item => <button type="button" key={'group-' + item.number}
+                className="player-group-choice" aria-current={item === grouping.active ? 'true' : undefined}
+                disabled={!item.playable.length} onClick={() => {
+                  setSelectionPanel(null); episodeButtonRef.current?.focus(); onEpisodeChange(item.playable[0].vid_index, 0);
+                }}>{t('大集 {0} · {1}', [item.number, item.range])}</button>)}
+              {grouping && <span className="player-group-heading">{t("当前大集 · 原集")}</span>}
+              {(grouping?.active.members || episodes).map(episode => <button type="button" key={episode.vid_index} aria-label={t(`播放第 ${episode.vid_index} 集`)} aria-current={episode.vid_index === currentIndex ? 'true' : undefined}
                 disabled={episode.locked} title={t(episode.locked ? '来源未开放本集' : `播放第 ${episode.vid_index} 集`)}
                 onClick={() => { setSelectionPanel(null); episodeButtonRef.current?.focus(); onEpisodeChange(episode.vid_index); }}>
                 {t(episode.vid_index)}{episode.locked && <small>{t("未开放")}</small>}
@@ -592,7 +659,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
           <button type="button" data-player-control aria-label={t(media.muted ? '取消静音' : '静音')} onClick={() => { const video = videoRef.current; if (video) video.muted = !video.muted; }}>
             <Icon><path d="M11 5 6 9H3v6h3l5 4Z" />{media.muted ? <path d="m16 9 5 6m0-6-5 6" /> : <path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />}</Icon>
           </button>
-          <input type="range" aria-label={t("音量")} aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume} onChange={changeVolume} />
+          <input type="range" aria-label={t("音量")} title={shortcuts.volumeDown && shortcuts.volumeUp ? t('音量（减小 {0} / 增大 {1}）', [formatShortcut(shortcuts.volumeDown, t), formatShortcut(shortcuts.volumeUp, t)]) : undefined} aria-valuetext={`${Math.round((media.muted ? 0 : media.volume) * 100)}%`} min="0" max="1" step="0.05" value={media.muted ? 0 : media.volume} onChange={changeVolume} />
         </div>
         {!mobile && !floating && !expanded && onToggleLightsOff && <button type="button" data-player-control className={lightsOff ? 'player-control-active' : undefined} aria-label={t(lightsOff ? '开灯' : '关灯')} title={t(lightsOff ? '开灯（恢复周围亮度，也可按 Esc）' : '关灯：压暗周边界面，聚焦画面')} aria-pressed={lightsOff}
           onClick={() => onToggleLightsOff(!lightsOff)}>
@@ -667,9 +734,9 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
                 <button type="button" className="player-popover-option" disabled={!danmaku.supported} aria-pressed={danmaku.enabled} onClick={danmaku.toggle}>{t(danmaku.enabled ? '关闭弹幕' : '开启弹幕')}</button>
                 <button type="button" className="player-popover-option" onClick={() => { setMenuOpen(false); setDanmakuOpen(true); }}>{t("弹幕设置")}</button>
               </>}
-              {onToggleCacheNext && <button type="button" className="player-popover-option" aria-pressed={cacheNext} disabled={playbackSettingsBusy} onClick={onToggleCacheNext}>{t("缓存后续 2 集 · ")}{t(cacheNext ? '开' : '关')}</button>}
-              {onToggleAutoNext && <button type="button" className="player-popover-option" aria-pressed={autoNext} onClick={onToggleAutoNext}>{t("连播 · ")}{t(autoNext ? '开' : '关')}</button>}
-              {onToggleAutoDelete && <button type="button" className="player-popover-option" aria-pressed={autoDelete} disabled={playbackSettingsBusy} onClick={onToggleAutoDelete}>{t("看完自动删 · ")}{t(autoDelete ? '开' : '关')}</button>}
+              {onToggleCacheNext && <button type="button" className="player-popover-option" aria-pressed={cacheNext} disabled={playbackSettingsBusy} onClick={onToggleCacheNext}>{grouping ? t("缓存后续 2 大集 · ") : t("缓存后续 2 集 · ")}{t(cacheNext ? '开' : '关')}</button>}
+              {onToggleAutoNext && <button type="button" className="player-popover-option" aria-pressed={autoNext} onClick={onToggleAutoNext}>{grouping ? t("跨组连播 · ") : t("连播 · ")}{t(autoNext ? '开' : '关')}</button>}
+              {onToggleAutoDelete && <button type="button" className="player-popover-option" aria-pressed={autoDelete} disabled={playbackSettingsBusy} onClick={onToggleAutoDelete}>{grouping ? t("组末清已看 · ") : t("看完自动删 · ")}{t(autoDelete ? '开' : '关')}</button>}
             </div>}
             {(!mobile || !immersive) && <div className={`player-popover-section ${mobile ? '' : 'player-popover-section-first'}`}>
               {!mobile && <label className="player-popover-row"><span>{t("播放速度")}</span><select ref={speedRef} aria-label={t("播放速度")} value={rate} onChange={event => onRateChange(Number(event.target.value))}>
@@ -700,7 +767,7 @@ export default function PlayerControls({ danmaku, enhancement, shortcuts = DEFAU
                 </label>}
                 <div className="player-desktop-tool-buttons">
                   {onToggleMousePassthrough && <button type="button" className="player-popover-chip" aria-pressed={mousePassthrough}
-                    title={t('开启后鼠标点击将穿透窗口，按 {0} 或托盘菜单恢复', [mousePassthroughKey])}
+                    title={mousePassthroughKey ? t('开启后鼠标点击将穿透窗口，按 {0} 或托盘菜单恢复', [mousePassthroughKey]) : t('开启后鼠标点击将穿透窗口，可通过系统托盘菜单恢复')}
                     onClick={onToggleMousePassthrough}>{t(mousePassthrough ? '关闭鼠标穿透' : '鼠标穿透')}</button>}
                   {onFitPortraitWindow && <button type="button" className="player-popover-chip" aria-pressed={portraitFitted} onClick={() => { setMenuOpen(false); onFitPortraitWindow(); }}>{t(portraitFitted ? '恢复原窗口' : '贴合竖屏比例')}</button>}
                   {onSaveScreenshot && <button type="button" className="player-popover-chip" disabled={!available} onClick={() => { setMenuOpen(false); onSaveScreenshot(); }}>{t('高清截图')}</button>}

@@ -8,6 +8,11 @@ const zlib = require('node:zlib');
 const success = { device_id: '123', install_id: '456' };
 function modelStage(config) {
     const url = new URL(config.url);
+    if (url.pathname === '/reading/bookapi/video_tab/video_model/v1/') {
+        assert.equal(config.method, 'GET');
+        assert.equal(url.hostname, 'api5-normal-sinfonlinea.fqnovel.com');
+        return 'single-tab';
+    }
     if (url.pathname === '/reading/bookapi/video_tab/multi_video_model/v1/') {
         assert.equal(config.method, 'GET');
         assert.equal(url.hostname, 'api5-normal-sinfonlineb.fqnovel.com');
@@ -81,7 +86,7 @@ test('empty playback responses keep their classification through the public sour
     assert.match(result.error, /空响应.*原因尚未确认/);
     assert.doesNotMatch(JSON.stringify(result), /签名|鉴权|请检查网络|PRIVATE_SENTINEL/);
     assert.equal(registrations, 1, 'empty routes retain one identity while the V8 probe circuit-breaks');
-    assert.equal(models, 12, 'six routes each probe twice with the retained identity');
+    assert.equal(models, 13, 'six routes probe twice, then one single-episode request uses the retained identity');
     assert.deepEqual(stages, [
         'registration',
         'video-tab', 'video-tab',
@@ -90,6 +95,7 @@ test('empty playback responses keep their classification through the public sour
         'model-a', 'model-a',
         'model-c', 'model-c',
         'legacy', 'legacy',
+        'single-tab',
     ]);
 });
 
@@ -121,6 +127,7 @@ test('registration retains the old protocol and adds only whitelisted DNS/connec
         const request = async () => { calls++; throw Object.assign(new Error('PRIVATE_SENTINEL'), {
             code, config: { headers: { Authorization: 'PRIVATE_SENTINEL' } }, response: { data: 'PRIVATE_SENTINEL' },
             cause: new Error('PRIVATE_SENTINEL'), networkFailure: 'PRIVATE_SENTINEL' }); };
+        let callsAfterFirst = 0;
         for (let attempt = 0; attempt < 2; attempt++) {
             await assert.rejects(api.registerPlaybackDevice(request), error => {
                 assert.equal(error.code, 'DEVICE_REGISTRATION_FAILED');
@@ -135,8 +142,10 @@ test('registration retains the old protocol and adds only whitelisted DNS/connec
                 assert.match(mapped.message, /DNS|连接|TLS/);
                 return true;
             });
+            if (attempt === 0) callsAfterFirst = calls;
         }
-        assert.equal(calls, 1, 'real failure still enters the ten-second cooldown');
+        assert.ok(callsAfterFirst >= 1 && callsAfterFirst <= 5);
+        assert.equal(calls, callsAfterFirst, 'real failure still enters the ten-second cooldown');
     }
 });
 
@@ -310,24 +319,32 @@ test('cancellation mapping preserves ERR_CANCELED instead of retryable NETWORK_E
 
 test('internal registration timeout aborts its transport and retains failure cooldown', async t => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    let signal, calls = 0, enter;
+    const signals = [];
+    let calls = 0, enter;
     const entered = new Promise(resolve => { enter = resolve; });
     const api = app(config => {
-        calls++; signal = config.signal; enter();
-        return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject({ code: 'ERR_CANCELED' }), { once: true }));
+        calls++;
+        const sig = config.signal;
+        signals.push(sig);
+        if (calls === 1) enter();
+        return new Promise((_resolve, reject) => sig.addEventListener('abort', () => reject({ code: 'ERR_CANCELED' }), { once: true }));
     });
     const failed = assert.rejects(api.fetchAppPlayUrl('11'), { code: 'DEVICE_REGISTRATION_FAILED', registrationFailure: 'TIMEOUT' });
     await entered;
-    t.mock.timers.tick(7999);
-    assert.equal(signal.aborted, false);
-    t.mock.timers.tick(1);
+    t.mock.timers.tick(2499);
+    assert.equal(signals[0].aborted, false);
+    for (const step of [1, 2500, 2500, 500]) {
+        t.mock.timers.tick(step);
+        await new Promise(setImmediate);
+    }
     await failed;
-    assert.equal(signal.aborted, true);
+    assert.ok(signals.length >= 1 && signals.every(sig => sig.aborted));
+    const callsAfterFirst = calls;
     const cooling = assert.rejects(api.fetchAppPlayUrl('11'), { registrationFailure: 'TIMEOUT' });
     await new Promise(setImmediate);
     t.mock.timers.tick(1000);
     await cooling;
-    assert.equal(calls, 1);
+    assert.equal(calls, callsAfterFirst);
 });
 
 test('model timeout stays terminal without rotating identity or probing another route', async () => {

@@ -1,4 +1,5 @@
-import { t, useLanguage } from '../i18n';
+import { t, tc as rawTc, translateMetric, useLanguage } from '../i18n';
+const tc = v => (typeof rawTc === 'function' ? rawTc(v) : v);
 import React, { useState, useRef, useEffect } from 'react';
 import './HongguoDownload.css';
 import { Search, Film, RefreshCw, ExternalLink } from './icons';
@@ -8,6 +9,7 @@ import { readSearchHistory, saveSearchTerm, removeSearchTerm, clearSearchHistory
 import useMediaSources from './useMediaSources';
 import { mediaSourceLabel } from './mediaSourcesModel.mjs';
 import { rankSearchResults, formatSearchRating, formatSearchHeat } from './searchRanking.mjs';
+import { formatFavoriteText, formatPlayCountText, formatEpisodeText } from './seriesMetrics.mjs';
 
 const SEARCH_SAFETY_TIMEOUT_MS = 25000;
 
@@ -21,7 +23,27 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
   const { sources: mediaSources, revision: sourceRevision, loading: sourcesLoading, error: sourcesError } = useMediaSources();
   const requestVersion = useRef(0);
   const pendingSearch = useRef(null);
-  useEffect(() => () => { requestVersion.current++; metricsVersion.current++; cancelMore(); }, []);
+  const progressiveSearchRef = useRef(null);
+  useEffect(() => () => { requestVersion.current++; metricsVersion.current++; progressiveSearchRef.current = null; cancelMore(); }, []);
+  // 进入搜索页时静默预热设备身份，消除首次冷搜的设备注册等待
+  useEffect(() => {
+    if (!active) return undefined;
+    window.electronAPI?.prewarmNewDramas?.().catch?.(() => {});
+    return undefined;
+  }, [active]);
+  // 订阅搜索首屏渐进更新：App 主搜返回即先渲染卡片，后续同系列展开与预告补全无缝合入
+  useEffect(() => {
+    if (!window.electronAPI?.onSearchSeriesUpdate) return undefined;
+    const off = window.electronAPI.onSearchSeriesUpdate((payload) => {
+      const ctx = progressiveSearchRef.current;
+      if (!ctx || !payload?.success || payload.requestId !== ctx.request || ctx.request !== requestVersion.current) return;
+      const idx = ctx.sources.indexOf(payload.source || 'hongguo');
+      if (idx < 0 || ctx.settled[idx]) return;
+      ctx.preliminary[idx] = { status: 'fulfilled', value: payload };
+      ctx.publishPartial();
+    });
+    return () => { off?.(); };
+  }, []);
   const [keyword, setKeyword] = useState('');
   const [history, setHistory] = useState(readSearchHistory);
   const [historyError, setHistoryError] = useState('');
@@ -67,6 +89,7 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
       requestVersion.current++;
       metricsVersion.current++;
       pendingSearch.current = null;
+      progressiveSearchRef.current = null;
       setPickingId('');
       setLoading(false);
       cancelMore(); setMoreLoading(false); setMoreError('');
@@ -99,8 +122,12 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
           if (version !== metricsVersion.current || !data?.success) continue;
           const patch = {};
           if (formatSearchRating(data.rating)) patch.rating = data.rating;
+          if (Number.isFinite(Number(data.rating_count)) && Number(data.rating_count) > 0) patch.rating_count = Number(data.rating_count);
+          if (typeof data.heat === 'string' && data.heat.trim()) patch.heat = data.heat.trim();
           if (Number.isFinite(Number(data.like_count)) && Number(data.like_count) > 0) patch.like_count = Number(data.like_count);
           if (Number.isFinite(Number(data.favorite_count)) && Number(data.favorite_count) > 0) patch.favorite_count = Number(data.favorite_count);
+          if (Number.isFinite(Number(data.play_count)) && Number(data.play_count) > 0) patch.play_count = Number(data.play_count);
+          if (Number.isFinite(Number(data.episode_count)) && Number(data.episode_count) > 0) patch.episode_count = Number(data.episode_count);
           if (Object.keys(patch).length) {
             setMetricsById(prev => ({ ...prev, [id]: patch }));
           }
@@ -236,22 +263,25 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
     setSearchedKeyword(kw);
     const sources = source === 'all' ? mediaSources.map(item => item.id) : [source];
     const settled = new Array(sources.length);
+    const preliminary = new Array(sources.length);
     const publishPartial = () => {
       if (request !== requestVersion.current) return;
       const merged = [], nextMore = {};
       sources.forEach((searchSource, index) => {
-        const entry = settled[index];
+        const entry = settled[index] || preliminary[index];
         if (entry?.status !== 'fulfilled') return;
         merged.push(...(entry.value.results || []).map(item => ({ ...item, source: searchSource })));
-        if (entry.value.channel && entry.value.channel !== 'dom' && entry.value.hasMore) {
+        if (settled[index] && entry.value.channel && entry.value.channel !== 'dom' && entry.value.hasMore) {
           nextMore[searchSource] = { channel: entry.value.channel, cursor: entry.value.cursor || null, page: entry.value.page || 1, hasMore: true };
         }
       });
       if (merged.length) setResults(rankSearchResults(merged, kw));
-      if (sources.length === 1) setPageTitle(settled[0]?.value?.pageTitle || '');
+      if (sources.length === 1) setPageTitle((settled[0] || preliminary[0])?.value?.pageTitle || '');
       // Do not offer pagination until every source has settled; otherwise the button can shift under the user.
       if (sources.every((_, index) => settled[index])) setMore(nextMore);
     };
+    const supportsProgressive = typeof window.electronAPI?.onSearchSeriesUpdate === 'function';
+    progressiveSearchRef.current = supportsProgressive ? { request, sources, settled, preliminary, publishPartial } : null;
     const applyResponses = (timedOut) => {
       const merged = [], failures = [], warnings = [], nextMore = {};
       sources.forEach((searchSource, index) => {
@@ -296,7 +326,12 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
     }, SEARCH_SAFETY_TIMEOUT_MS);
     try {
       // 每个来源完成就记下来；总超时到达时仍能展示已完成来源的结果。
-      const responses = await Promise.allSettled(sources.map((searchSource, index) => window.electronAPI.searchSeries(kw, { source: searchSource })
+      const responses = await Promise.allSettled(sources.map((searchSource, index) => window.electronAPI.searchSeries(
+        kw,
+        supportsProgressive && searchSource === 'hongguo'
+          ? { source: searchSource, progressive: true, requestId: request }
+          : { source: searchSource },
+      )
         .then(res => {
           if (!res?.success) throw new Error(res?.error || '搜索失败，请重试');
           const entry = { status: 'fulfilled', value: res };
@@ -320,19 +355,38 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
       applyResponses(false);
     } finally {
       clearTimeout(safety);
+      if (progressiveSearchRef.current?.request === request) progressiveSearchRef.current = null;
       if (pendingSearch.current?.request === request) pendingSearch.current = null;
       if (request === requestVersion.current) setLoading(false);
     }
   };
 
-  // 选中某部剧 -> 拉取完整分集 -> 交给下载页
+  // 选中某部剧 -> 拉取完整分集 -> 交给下载页（未上线预告剧集直接进入详情页以支持收藏/追更/预约）
   const pick = async (item, viewDetails = false) => {
     const request = ++requestVersion.current;
     pendingSearch.current = null;
     setLoading(false);
     setPickingId(item.series_id);
     setError('');
+    const buildUpcomingFallback = () => ({
+      series_id: String(item.series_id),
+      series_title: item.series_title,
+      cover: item.cover || '',
+      description: [item.description, item.intro, item.series_intro]
+        .find(value => typeof value === 'string' && value.trim())?.trim() || '',
+      total: 0,
+      episodes: [],
+      upcoming: true,
+      preview_badge: item.preview_badge || '预告',
+      schedule_text: item.schedule_text || '',
+      schedule_publish_time: item.schedule_publish_time || 0,
+      source: item.source || 'hongguo',
+    });
     try {
+      if (item.upcoming === true) {
+        await (viewDetails ? onViewSeries : onSelectSeries)(buildUpcomingFallback());
+        return;
+      }
       const res = await window.electronAPI.searchResolve(item.series_id, { contentType: item.content_type });
       if (request !== requestVersion.current) return;
       if (res && res.success && res.data) {
@@ -385,7 +439,11 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
       if (additions.length) {
         setResults(prev => {
           const map = new Map((prev || []).map(item => [`${item.source}:${item.series_id}`, item]));
-          for (const item of additions) map.set(`${item.source}:${item.series_id}`, item);
+          for (const item of additions) {
+            const key = `${item.source}:${item.series_id}`;
+            const existing = map.get(key);
+            map.set(key, existing ? { ...item, ...existing } : item);
+          }
           return rankSearchResults([...map.values()], kw);
         });
       }
@@ -467,8 +525,8 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
                 }
               }}>
               {item.cover && <img src={item.cover} alt="" loading="lazy" />}
-              <span className="search-live-suggest-title">{item.text}</span>
-              <span className="search-live-suggest-tag">{item.subtitle || t(item.seriesId ? '直达剧集' : '搜索词')}</span>
+              <span className="search-live-suggest-title">{tc(item.text)}</span>
+              <span className="search-live-suggest-tag">{item.subtitle ? tc(t(item.subtitle)) : t(item.seriesId ? '直达剧集' : '搜索词')}</span>
             </button>
           ))}
         </div>
@@ -518,6 +576,9 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
               const enriched = extra ? { ...extra, ...item } : item;
               const ratingText = formatSearchRating(enriched.rating);
               const heatText = formatSearchHeat(enriched);
+              const favText = formatFavoriteText(enriched.favorite_count);
+              const playText = formatPlayCountText(enriched.play_count);
+              const epText = formatEpisodeText(enriched);
               return (
               <div className="search-card-item" key={`${item.source}:${item.series_id}`}>
               <button
@@ -535,13 +596,16 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
                       <Film size={22} />
                     </div>
                   )}
+                  {epText && <span className="search-ep-badge">{t(epText)}</span>}
                 </div>
                 <div className="search-card-body">
-                  <div className="search-card-title">{item.series_title}</div>
-                  {(ratingText || heatText) && (
+                  <div className="search-card-title">{tc(item.series_title)}</div>
+                  {(ratingText || heatText || favText || playText) && (
                     <div className="search-card-metrics">
-                      {ratingText && <span className="badge-rating" title={t("评分")}>★ {ratingText}</span>}
-                      {heatText && <span className="badge-heat" title={t("热度")}>{heatText}</span>}
+                      {ratingText && <span className="badge-rating" title={t("评分")}>★ {translateMetric(ratingText)}</span>}
+                      {heatText && <span className="badge-heat" title={t("热度")}>{translateMetric(heatText)}</span>}
+                      {favText && <span className="badge-metric" title={t("收藏")}>{translateMetric(favText)}</span>}
+                      {playText && <span className="badge-metric" title={t("播放")}>{translateMetric(playText)}</span>}
                     </div>
                   )}
                   <div className="search-card-sub">
@@ -549,7 +613,7 @@ function SearchPanel({ onSelectSeries, onViewSeries, onSwitchToInput, active = t
                       <>
                         <RefreshCw size={13} className="spin" />{t(" 正在拉取分集…")}</>
                     ) : (
-                      <><span className="badge">{mediaSourceLabel(item.source, mediaSources)}</span>{item.new_release && <span className="badge-new">{t(item.released_today ? '今日上新' : 'App 新剧')}</span>}{t(item.fuzzy ? '补搜结果 · 查看剧集' : item.relevance === 2 ? '剧情相关 · 查看剧集' : item.relevance > 2 ? '其他结果 · 查看剧集' : '查看剧集')}</>
+                      <><span className="badge">{t(mediaSourceLabel(item.source, mediaSources))}</span>{item.upcoming && <span className="badge-preview">{t(item.preview_badge || '预告')}</span>}{item.new_release && <span className="badge-new">{t(item.released_today ? '今日上新' : 'App 新剧')}</span>}{item.upcoming && item.schedule_text ? <span className="search-schedule-text">{t(item.schedule_text)}</span> : null}{t(item.upcoming ? '查看剧集' : item.fuzzy ? '补搜结果 · 查看剧集' : item.relevance === 2 ? '剧情相关 · 查看剧集' : item.relevance > 2 ? '其他结果 · 查看剧集' : '查看剧集')}</>
                     )}
                   </div>
                 </div>

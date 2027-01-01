@@ -1,13 +1,14 @@
 import { t, useLanguage } from './i18n';
 // 红果短剧：版本及发行状态见 package.json 和 docs/release-6.4.md。
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
-import { Film, Download, Settings, Play, Home, Search, Clock, User, Moon, Sun, Sparkles, Activity } from './components/icons';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import { Film, Download, Settings, Play, Home, Search, Clock, User, Moon, Sun, Sparkles, Activity, Calendar } from './components/icons';
 import HongguoDownload from './components/HongguoDownload';
 import DownloadManager from './components/DownloadManager';
 import SettingsPage from './components/Settings';
 import DiagnosticsSettings from './components/DiagnosticsSettings';
 import Player from './components/Player';
 import Browse from './components/Browse';
+import NewDramas from './components/NewDramas';
 import PageMenu from './components/PageMenu';
 import WatchHistory from './components/WatchHistory';
 import { initializeTheme, setThemePreference } from './theme';
@@ -18,33 +19,34 @@ import AnnouncementNotice from './components/AnnouncementNotice';
 import DramaFeed from './components/DramaFeed';
 import ImmersiveFeed from './components/ImmersiveFeed';
 import AccountManagement from './components/AccountManagement';
-import {
-  SIDEBAR_VISIBILITY_EVENT,
-  readHiddenSidebarItems,
-  resolveInitialPage,
-} from './sidebarModules.mjs';
+import * as sidebarModules from './sidebarModules.mjs';
+import * as moduleContext from './moduleContext';
 
-const PURE_WATCH_MODE_STORAGE_KEY = 'hongguo:pure-watch-mode:v1';
-const PURE_WATCH_HIDDEN_IDS = ['feed', 'immersive', 'account'];
-const readPureWatchMode = () => {
-  try { return window.localStorage?.getItem(PURE_WATCH_MODE_STORAGE_KEY) === '1'; } catch { return false; }
-};
-const writePureWatchMode = (enabled) => {
-  try {
-    if (enabled === true) window.localStorage?.setItem(PURE_WATCH_MODE_STORAGE_KEY, '1');
-    else window.localStorage?.removeItem(PURE_WATCH_MODE_STORAGE_KEY);
-  } catch {}
-};
-const isPureWatchHiddenPage = (id) => PURE_WATCH_HIDDEN_IDS.includes(id);
-const getEffectiveHiddenSidebarItems = (hiddenIds, pure) => {
-  const next = new Set(hiddenIds || []);
-  if (pure === true) for (const id of PURE_WATCH_HIDDEN_IDS) next.add(id);
-  return next;
-};
+const SIDEBAR_VISIBILITY_EVENT = sidebarModules.SIDEBAR_VISIBILITY_EVENT || 'hongguo-sidebar-visibility-changed';
+const MODULES_CHANGED_EVENT = sidebarModules.MODULES_CHANGED_EVENT || 'hongguo-modules-changed';
+const readHiddenSidebarItems = (...args) => (typeof sidebarModules.readHiddenSidebarItems === 'function' ? sidebarModules.readHiddenSidebarItems(...args) : new Set());
+const writeHiddenSidebarItems = (...args) => (typeof sidebarModules.writeHiddenSidebarItems === 'function' ? sidebarModules.writeHiddenSidebarItems(...args) : new Set());
+const readPureWatchMode = (...args) => (typeof sidebarModules.readPureWatchMode === 'function' ? sidebarModules.readPureWatchMode(...args) : false);
+const writePureWatchMode = (...args) => (typeof sidebarModules.writePureWatchMode === 'function' ? sidebarModules.writePureWatchMode(...args) : false);
+const isPureWatchHiddenPage = (...args) => (typeof sidebarModules.isPureWatchHiddenPage === 'function' ? sidebarModules.isPureWatchHiddenPage(...args) : false);
+const readDisabledModulesMirror = (...args) => (typeof sidebarModules.readDisabledModulesMirror === 'function' ? sidebarModules.readDisabledModulesMirror(...args) : []);
+const writeDisabledModulesMirror = (...args) => (typeof sidebarModules.writeDisabledModulesMirror === 'function' ? sidebarModules.writeDisabledModulesMirror(...args) : { disabledModules: [], preset: 'full' });
+const normalizeDisabledModules = (...args) => (typeof sidebarModules.normalizeDisabledModules === 'function' ? sidebarModules.normalizeDisabledModules(...args) : []);
+const resolvePresetFromDisabled = (...args) => (typeof sidebarModules.resolvePresetFromDisabled === 'function' ? sidebarModules.resolvePresetFromDisabled(...args) : 'full');
+const migrateLegacyToDisabledModules = (...args) => (typeof sidebarModules.migrateLegacyToDisabledModules === 'function' ? sidebarModules.migrateLegacyToDisabledModules(...args) : []);
+const isPageBlockedByModules = (...args) => (typeof sidebarModules.isPageBlockedByModules === 'function' ? sidebarModules.isPageBlockedByModules(...args) : false);
+const getEffectiveHiddenSidebarItems = (hiddenIds, pure, disabledMods) => (
+  typeof sidebarModules.getEffectiveHiddenSidebarItems === 'function'
+    ? sidebarModules.getEffectiveHiddenSidebarItems(hiddenIds, pure, disabledMods)
+    : new Set(hiddenIds || [])
+);
+const resolveInitialPage = (...args) => (typeof sidebarModules.resolveInitialPage === 'function' ? sidebarModules.resolveInitialPage(...args) : 'browse');
+const setActiveModuleState = (...args) => (typeof moduleContext?.setActiveModuleState === 'function' ? moduleContext.setActiveModuleState(...args) : undefined);
 
 const MENU = [
   { id: 'browse', label: '发现短剧', icon: Home },
   { id: 'feed', label: '热播推荐', icon: Film },
+  { id: 'new-dramas', label: '新剧查询', icon: Calendar },
   { id: 'immersive', label: '沉浸刷剧', icon: Sparkles },
   { id: 'download', label: '搜索短剧', icon: Search },
   { id: 'player', label: '我的剧库', icon: Play },
@@ -64,6 +66,8 @@ export default function App({ platformPages = {} }) {
   useEffect(() => { if (mobile) console.info('HG:shared-react:ready'); }, [mobile]);
   const { stealthMode, toggleStealth, stealthError } = useStealthWindow();
   const [wakeRegionFocus, setWakeRegionFocus] = useState(0);
+  const [playbackSettingsFocus, setPlaybackSettingsFocus] = useState(0);
+  const [moduleCenterFocus, setModuleCenterFocus] = useState(0);
   const [wakeSettingsOpening, setWakeSettingsOpening] = useState(false);
   useLayoutEffect(() => initializeTheme(), []);
   const [layout, setLayout] = useState('landscape');
@@ -95,17 +99,50 @@ export default function App({ platformPages = {} }) {
     setIsDarkTheme(next === 'dark');
   };
   const [hiddenSidebarItems, setHiddenSidebarItems] = useState(() => readHiddenSidebarItems());
+  const [disabledModules, setDisabledModules] = useState(() => {
+    const initial = readDisabledModulesMirror();
+    setActiveModuleState(initial, resolvePresetFromDisabled(initial));
+    return initial;
+  });
   const [pureWatchMode, setPureWatchMode] = useState(() => readPureWatchMode());
-  const effectiveHiddenSidebarItems = getEffectiveHiddenSidebarItems(hiddenSidebarItems, pureWatchMode);
+  const disabledModulesRef = useRef(disabledModules);
+  disabledModulesRef.current = disabledModules;
+  const memo = (fn, deps) => (typeof useMemo === 'function' ? useMemo(fn, deps) : fn());
+  const effectiveHiddenSidebarItems = memo(
+    () => getEffectiveHiddenSidebarItems(hiddenSidebarItems, pureWatchMode, disabledModules),
+    [hiddenSidebarItems, pureWatchMode, disabledModules],
+  );
+  const disabledSet = memo(() => new Set(disabledModules), [disabledModules]);
+  const stealthDeskEnabled = !disabledSet.has('stealth_desk');
+  const playbackEnhanceEnabled = !disabledSet.has('playback_enhance');
+  const updatesAnnouncementsEnabled = !disabledSet.has('updates_announcements');
+  const legacyMigratedRef = useRef(false);
+  useEffect(() => {
+    setActiveModuleState(disabledModules, resolvePresetFromDisabled(disabledModules));
+  }, [disabledModules]);
   useEffect(() => {
     const syncHidden = () => {
       setHiddenSidebarItems(readHiddenSidebarItems());
+      const nextDisabled = readDisabledModulesMirror();
+      setDisabledModules(nextDisabled);
       setPureWatchMode(readPureWatchMode());
     };
+    const onModulesChanged = (event) => {
+      const detail = event?.detail;
+      if (detail && Array.isArray(detail.disabledModules)) {
+        const norm = normalizeDisabledModules(detail.disabledModules);
+        setDisabledModules(norm);
+        setActiveModuleState(norm, detail.preset || resolvePresetFromDisabled(norm));
+      } else {
+        syncHidden();
+      }
+    };
     window.addEventListener?.(SIDEBAR_VISIBILITY_EVENT, syncHidden);
+    window.addEventListener?.(MODULES_CHANGED_EVENT, onModulesChanged);
     window.addEventListener?.('storage', syncHidden);
     return () => {
       window.removeEventListener?.(SIDEBAR_VISIBILITY_EVENT, syncHidden);
+      window.removeEventListener?.(MODULES_CHANGED_EVENT, onModulesChanged);
       window.removeEventListener?.('storage', syncHidden);
     };
   }, []);
@@ -114,11 +151,11 @@ export default function App({ platformPages = {} }) {
     catch { return false; }
   });
   useEffect(() => {
-    if (hiddenSidebarItems.has('collapse') && sidebarCollapsed) {
+    if (effectiveHiddenSidebarItems.has('collapse') && sidebarCollapsed) {
       setSidebarCollapsed(false);
       try { window.localStorage.setItem('hongguo:sidebar-collapsed:v1', '0'); } catch {}
     }
-  }, [hiddenSidebarItems, sidebarCollapsed]);
+  }, [effectiveHiddenSidebarItems, sidebarCollapsed]);
   const toggleSidebarCollapsed = () => {
     setSidebarCollapsed(prev => {
       const next = !prev;
@@ -128,14 +165,17 @@ export default function App({ platformPages = {} }) {
   };
   const [lightsButtonSettled, setLightsButtonSettled] = useState(false);
   const layoutLock = useRef(false);
-  const [page, setPage] = useState(() => resolveInitialPage(getEffectiveHiddenSidebarItems(readHiddenSidebarItems(), readPureWatchMode())));
+  const [page, setPage] = useState(() => resolveInitialPage(getEffectiveHiddenSidebarItems(readHiddenSidebarItems(), readPureWatchMode(), readDisabledModulesMirror())));
   const [immersiveStage, setImmersiveStage] = useState(false);
+  const [playerWindowFill, setPlayerWindowFill] = useState(false);
   const pageRef = useRef(page);
   const calendarRequest = useRef(0);
   const calendarOpeningRef = useRef(false);
   const [calendarOpening, setCalendarOpening] = useState('');
-  const [visited, setVisited] = useState(() => [resolveInitialPage(getEffectiveHiddenSidebarItems(readHiddenSidebarItems(), readPureWatchMode()))]);
+  const [visited, setVisited] = useState(() => [resolveInitialPage(getEffectiveHiddenSidebarItems(readHiddenSidebarItems(), readPureWatchMode(), readDisabledModulesMirror()))]);
   const [storageError, setStorageError] = useState('');
+  const [storageErrorRetryable, setStorageErrorRetryable] = useState(false);
+  const [storageRetrying, setStorageRetrying] = useState(false);
   const [updateSummary, setUpdateSummary] = useState({
     hasUpdate: false,
     version: '',
@@ -164,10 +204,38 @@ export default function App({ platformPages = {} }) {
     window.electronAPI.getSettings?.().then((settings) => {
       if (settings) {
         setLightsOffEnabled(!mobile && settings.lights_off_mode === true);
+        const pure = settings.pure_watch_mode === true;
         if (Object.hasOwn(settings, 'pure_watch_mode')) {
-          const pure = settings.pure_watch_mode === true;
           writePureWatchMode(pure);
           setPureWatchMode(pure);
+        }
+        if (Array.isArray(settings.disabled_modules)) {
+          let nextDisabled = normalizeDisabledModules(settings.disabled_modules);
+          let nextPreset = settings.module_preset || resolvePresetFromDisabled(nextDisabled);
+          // 一次性平滑迁移：老用户若已有 localStorage 侧边栏隐藏项或 pure_watch_mode，且新字段为空，则自动写入 data.json 真源
+          if (!legacyMigratedRef.current && nextDisabled.length === 0 && nextPreset === 'full') {
+            legacyMigratedRef.current = true;
+            const legacyHidden = readHiddenSidebarItems();
+            if (legacyHidden.size > 0 || pure) {
+              const migrated = migrateLegacyToDisabledModules({ legacyHiddenSidebar: legacyHidden, pureWatchMode: pure });
+              if (migrated.length > 0) {
+                nextDisabled = migrated;
+                nextPreset = resolvePresetFromDisabled(migrated);
+                writeHiddenSidebarItems([]);
+                writePureWatchMode(false);
+                setHiddenSidebarItems(new Set());
+                setPureWatchMode(false);
+                window.electronAPI.saveSettings?.({
+                  disabled_modules: nextDisabled,
+                  module_preset: nextPreset,
+                  pure_watch_mode: false,
+                }).catch(() => {});
+              }
+            }
+          }
+          writeDisabledModulesMirror(nextDisabled, nextPreset);
+          setDisabledModules(nextDisabled);
+          setActiveModuleState(nextDisabled, nextPreset);
         }
       }
     }).catch(() => {});
@@ -197,17 +265,28 @@ export default function App({ platformPages = {} }) {
         writePureWatchMode(pure);
         setPureWatchMode(pure);
       }
+      if (Array.isArray(s.disabled_modules)) {
+        const nextDisabled = normalizeDisabledModules(s.disabled_modules);
+        const nextPreset = s.module_preset || resolvePresetFromDisabled(nextDisabled);
+        writeDisabledModulesMirror(nextDisabled, nextPreset);
+        setDisabledModules(nextDisabled);
+        setActiveModuleState(nextDisabled, nextPreset);
+      }
     };
     window.addEventListener('hongguo-playback-settings', sync);
     return () => window.removeEventListener?.('hongguo-playback-settings', sync);
   }, [mobile]);
 
   useEffect(() => {
-    if (pureWatchMode && isPureWatchHiddenPage(page)) {
-      const fallback = resolveInitialPage(getEffectiveHiddenSidebarItems(hiddenSidebarItems, true));
+    setVisited(prev => {
+      const filtered = prev.filter(id => !isPageBlockedByModules(id, disabledModules, pureWatchMode));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+    if (isPageBlockedByModules(page, disabledModules, pureWatchMode)) {
+      const fallback = resolveInitialPage(getEffectiveHiddenSidebarItems(hiddenSidebarItems, pureWatchMode, disabledModules));
       navigate(fallback);
     }
-  }, [pureWatchMode, page, hiddenSidebarItems]);
+  }, [pureWatchMode, page, hiddenSidebarItems, disabledModules]);
 
   useEffect(() => {
     if (page !== 'player' || !lightsOffEnabled || stealthMode) setLightsDimmed(false);
@@ -231,6 +310,31 @@ export default function App({ platformPages = {} }) {
     setStorageError(data === null ? '' : data?.error || '数据保存失败，请检查磁盘空间和目录权限后重试。');
   }), []);
 
+  useEffect(() => {
+    return window.electronAPI.onStorageError?.((data) => {
+      setStorageErrorRetryable(Boolean(data && data.retryable));
+      if (data === null) setStorageRetrying(false);
+    });
+  }, []);
+
+  const handleRetrySaveStore = async () => {
+    if (storageRetrying) return;
+    setStorageRetrying(true);
+    try {
+      const result = await window.electronAPI.retrySaveStore?.();
+      if (result?.success) {
+        setStorageError('');
+        setStorageErrorRetryable(false);
+      } else if (result && result.success === false && result.error) {
+        setStorageError(result.error);
+      }
+    } catch (error) {
+      setStorageError(error?.message || '数据保存失败，请检查磁盘空间和目录权限后重试。');
+    } finally {
+      setStorageRetrying(false);
+    }
+  };
+
   // 主进程发来的导航指令（例如浏览页点「立即播放」）
   useEffect(() => {
     if (!window.electronAPI.onNavigate) return undefined;
@@ -246,8 +350,8 @@ export default function App({ platformPages = {} }) {
   }, []);
 
   const navigate = (nextPage) => {
-    if (pureWatchMode && isPureWatchHiddenPage(nextPage)) {
-      nextPage = resolveInitialPage(getEffectiveHiddenSidebarItems(hiddenSidebarItems, true));
+    if (isPageBlockedByModules(nextPage, disabledModulesRef.current, pureWatchMode)) {
+      nextPage = resolveInitialPage(getEffectiveHiddenSidebarItems(hiddenSidebarItems, pureWatchMode, disabledModulesRef.current));
     }
     setMoreOpen(false);
     if (mobile && nextPage !== pageRef.current) {
@@ -289,9 +393,11 @@ export default function App({ platformPages = {} }) {
       case 'browse':
         return <Browse active={page === id} onNavigate={navigate} />;
       case 'player':
-        return playerMounted ? <Player portrait={layout === 'portrait'} episodesOpen={episodesOpen} setEpisodesOpen={setEpisodesOpen} actionsHidden={actionsHidden || (borderless && layout === 'portrait')} active={page === id} target={playerTarget} onSeriesSelected={rememberPlayerSeries} onFloatingChange={setFloatingPlayer} onNavigate={navigate} lightsOffEnabled={lightsOffEnabled} lightsDimmed={lightsDimmed} onToggleLightsOff={toggleLightsDimmed} /> : null;
+        return playerMounted ? <Player portrait={layout === 'portrait'} episodesOpen={episodesOpen} setEpisodesOpen={setEpisodesOpen} actionsHidden={actionsHidden || (borderless && layout === 'portrait')} active={page === id} target={playerTarget} onSeriesSelected={rememberPlayerSeries} onFloatingChange={setFloatingPlayer} onWindowFillChange={setPlayerWindowFill} onNavigate={navigate} lightsOffEnabled={lightsOffEnabled} lightsDimmed={lightsDimmed} onToggleLightsOff={toggleLightsDimmed} /> : null;
       case 'feed':
         return page === 'feed' ? <DramaFeed onNavigate={navigate} /> : null;
+      case 'new-dramas':
+        return <NewDramas active={page === id} onNavigate={navigate} />;
       case 'immersive':
         return <ImmersiveFeed active={page === id} target={playerTarget} onNavigate={navigate}
           onStageChange={setImmersiveStage}
@@ -329,7 +435,7 @@ export default function App({ platformPages = {} }) {
         return <DiagnosticsSettings standalone />;
       case 'settings':
         if (platformPages.settings) return React.createElement(platformPages.settings, { active: page === id, appInfo });
-        return <SettingsPage active={page === id} preview={appInfo?.preview} appInfo={appInfo} wakeRegionFocus={wakeRegionFocus} />;
+        return <SettingsPage active={page === id} preview={appInfo?.preview} appInfo={appInfo} wakeRegionFocus={wakeRegionFocus} playbackSettingsFocus={playbackSettingsFocus} moduleCenterFocus={moduleCenterFocus} />;
       case 'download':
       default:
         return <HongguoDownload active={page === id} onNavigate={navigate} />;
@@ -355,13 +461,17 @@ export default function App({ platformPages = {} }) {
   };
 
   const isMac = appInfo?.platform === 'darwin' || (!appInfo?.platform && /Mac/.test(navigator.platform));
+  const hideWindowButtons = !stealthMode && (
+    (page === 'immersive' && immersiveStage)
+    || (page === 'player' && layout !== 'portrait' && playerWindowFill)
+  );
   useEffect(() => {
     if (!isMac || typeof window.electronAPI.setWindowButtonsVisible !== 'function') return undefined;
-    window.electronAPI.setWindowButtonsVisible(!(page === 'immersive' && immersiveStage)).catch(() => {});
+    window.electronAPI.setWindowButtonsVisible(!hideWindowButtons).catch(() => {});
     return () => {
-      if (page === 'immersive' && immersiveStage) window.electronAPI.setWindowButtonsVisible(true).catch(() => {});
+      if (hideWindowButtons) window.electronAPI.setWindowButtonsVisible(true).catch(() => {});
     };
-  }, [immersiveStage, isMac, page]);
+  }, [hideWindowButtons, isMac]);
   const currentPage = MENU.find((item) => item.id === page);
 
   return (
@@ -384,7 +494,7 @@ export default function App({ platformPages = {} }) {
               </button>
             );
           })}
-          {!mobile && !hiddenSidebarItems.has('collapse') && (
+          {!mobile && !effectiveHiddenSidebarItems.has('collapse') && (
             <button
               type="button"
               className="sidebar-item sidebar-collapse-toggle"
@@ -403,7 +513,27 @@ export default function App({ platformPages = {} }) {
           )}
         </nav>
         <div className="sidebar-footer">
-          {!hiddenSidebarItems.has('theme') && (
+          {!effectiveHiddenSidebarItems.has('playback-settings') && (
+            <button
+              type="button"
+              className="sidebar-item"
+              title={t('模块中心')}
+              aria-label={t('跳转功能模块中心')}
+              onClick={() => {
+                navigate('settings');
+                setModuleCenterFocus(n => n + 1);
+              }}
+            >
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7.5" height="7.5" rx="1.75" />
+                <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.75" />
+                <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.75" />
+                <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.75" />
+              </svg>
+              <span>{t('模块中心')}</span>
+            </button>
+          )}
+          {!effectiveHiddenSidebarItems.has('theme') && (
             <button
               type="button"
               className="sidebar-item"
@@ -415,7 +545,7 @@ export default function App({ platformPages = {} }) {
               <span>{t("视觉风格")}</span>
             </button>
           )}
-          {!mobile && !appInfo?.preview && !hiddenSidebarItems.has('update') && (
+          {!mobile && !appInfo?.preview && updatesAnnouncementsEnabled && !effectiveHiddenSidebarItems.has('update') && (
             <button
               type="button"
               className={`sidebar-item sidebar-item-update ${updateSummary.hasUpdate ? 'sidebar-item-update-ready' : ''}`}
@@ -468,7 +598,7 @@ export default function App({ platformPages = {} }) {
           {page === 'player' && layout === 'portrait' && <PageMenu items={MENU.filter((item) => item.id === 'settings' || !effectiveHiddenSidebarItems.has(item.id))} page={page} onNavigate={navigate} />}
           <div className="toolbar-actions">
             <span className="toolbar-caption">{t(appInfo?.preview ? '功能预览' : '红果短剧')}</span>
-            {!mobile && page === 'player' && <button className="btn btn-outline btn-sm" onClick={() => { setEpisodesOpen(false); toggleStealth(true); }} title={t("小窗置顶播放并在支持的系统上跨虚拟桌面可见；鼠标移开时暂停隐藏，移回继续；Esc 退出")}>{t("小窗模式")}</button>}
+            {!mobile && stealthDeskEnabled && (page === 'player' || page === 'immersive') && <button className="btn btn-outline btn-sm" onClick={() => { setEpisodesOpen(false); toggleStealth(true); }} title={t("小窗置顶播放并在支持的系统上跨虚拟桌面可见；鼠标移开时暂停隐藏，移回继续；Esc 退出")}>{t("小窗模式")}</button>}
             {!mobile && page === 'player' && layout === 'portrait' && <button className="btn btn-outline btn-sm portrait-episodes-toggle" aria-expanded={episodesOpen}
               aria-controls="player-episode-panel" onClick={() => setEpisodesOpen(open => !open)}>{t(episodesOpen ? '收起选集' : '选集')}</button>}
             {page === 'player' && <button className="btn btn-outline btn-sm player-actions-toggle" aria-pressed={actionsHidden || borderless && layout === 'portrait'}
@@ -478,7 +608,7 @@ export default function App({ platformPages = {} }) {
               }}>{t(actionsHidden || borderless && layout === 'portrait' ? '显示按钮' : '隐藏按钮')}</button>}
             {page === 'player' && layout === 'portrait' && <button className="btn btn-outline btn-sm borderless-toggle" aria-pressed={borderless}
               onClick={() => setBorderless(value => !value)}>{t(borderless ? '恢复边框' : '去掉边框')}</button>}
-            {!mobile && page === 'player' && lightsOffEnabled && <button type="button" className={`btn btn-outline btn-sm lights-toggle ${lightsDimmed ? 'lights-toggle-on' : ''} ${lightsDimmed && lightsButtonSettled ? 'lights-toggle-settled' : ''}`}
+            {!mobile && page === 'player' && playbackEnhanceEnabled && lightsOffEnabled && <button type="button" className={`btn btn-outline btn-sm lights-toggle ${lightsDimmed ? 'lights-toggle-on' : ''} ${lightsDimmed && lightsButtonSettled ? 'lights-toggle-settled' : ''}`}
               aria-pressed={lightsDimmed} aria-label={t(lightsDimmed ? '开灯' : '关灯')}
               title={t(lightsDimmed ? '开灯（恢复周围亮度，也可按 Esc）' : '关灯：压暗周边界面，聚焦画面')}
               onClick={() => toggleLightsDimmed(!lightsDimmed)}>
@@ -510,8 +640,8 @@ export default function App({ platformPages = {} }) {
               onClick={() => navigate(item.id)} title={t(item.label)}><Icon size={18} /><span>{t(item.label)}</span></button>;
           })}
         </nav>
-        {!mobile && !appInfo?.preview && <AppUpdateNotice currentVersion={appInfo?.version} onStatusChange={setUpdateSummary} />}
-        {!mobile && !appInfo?.preview && <AnnouncementNotice />}
+        {!mobile && !appInfo?.preview && updatesAnnouncementsEnabled && <AppUpdateNotice currentVersion={appInfo?.version} onStatusChange={setUpdateSummary} />}
+        {!mobile && !appInfo?.preview && updatesAnnouncementsEnabled && <AnnouncementNotice />}
         {stealthMode && <div className="stealth-toolbar"><span>{t("移开暂停隐藏 · 移回继续")}</span><div className="stealth-toolbar-actions">
           <button className="btn btn-outline btn-sm" disabled={wakeSettingsOpening} onClick={async () => {
             if (wakeSettingsOpening) return;
@@ -527,7 +657,7 @@ export default function App({ platformPages = {} }) {
           <button className="btn btn-outline btn-sm" disabled={wakeSettingsOpening} onClick={() => toggleStealth(false)}>{t("退出小窗")}</button>
         </div></div>}
         {stealthError && <div className="app-storage-error" role="alert">{t(stealthError)}</div>}
-        {storageError && <div className="app-storage-error" role="alert"><span>{t(storageError)}</span><button className="btn btn-outline btn-sm" onClick={() => setStorageError('')}>{t("关闭提示")}</button></div>}
+        {storageError && <div className="app-storage-error" role="alert"><span>{t(storageError)}</span><div className="app-storage-error-actions">{storageErrorRetryable && <button className="btn btn-primary btn-sm" disabled={storageRetrying} onClick={handleRetrySaveStore}>{t(storageRetrying ? "正在重试..." : "重试保存")}</button>}<button className="btn btn-outline btn-sm" onClick={() => { setStorageError(''); setStorageErrorRetryable(false); }}>{t("关闭提示")}</button></div></div>}
         {visited.map((id) => <main className="main-content" data-page={id} hidden={page !== id} key={id}>{renderPage(id)}</main>)}
         {mobile && <nav className="mobile-navigation" aria-label={t("手机主导航")}>
           {MENU.filter(item => ['browse','download','player','history'].includes(item.id)).map(item => {

@@ -8,12 +8,13 @@ const file = path.resolve(__dirname, '../main.js'), req = createRequire(file);
 const app = new EventEmitter();
 Object.assign(app, { getVersion: () => '1.2.0', getPath: () => '/synthetic', commandLine: { appendSwitch() {} }, requestSingleInstanceLock: () => true, whenReady: () => ({ then() {} }) });
 let settings = {}, response, requests = 0, requestOptions, responses = [];
+const requestedUrls = [];
 const handlers = {}, opened = [], events = [], sender = {};
 const store = { setErrorHandler() {}, getSettings: () => settings, saveSettings: v => { settings = v; } };
 const electron = { app, ipcMain: { handle: (name, fn) => { handlers[name] = fn; } }, protocol: { registerSchemesAsPrivileged() {} },
   shell: { openExternal: async url => { opened.push(url); } },
   session: { defaultSession: { setProxy: async () => {}, clearAuthCache: async () => {}, closeAllConnections: async () => {} } } };
-const axios = { get: async (url, options) => { requests++; requestOptions = { url, ...options }; const next = responses.length ? responses.shift() : response; if (next instanceof Error) throw next; return next?.httpResponse || { data: await next }; } };
+const axios = { get: async (url, options) => { requests++; requestedUrls.push(url); requestOptions = { url, ...options }; const next = responses.length ? responses.shift() : response; if (next instanceof Error) throw next; return next?.httpResponse || { data: await next }; } };
 const context = vm.createContext({ require: name => name === 'electron' ? electron : name === 'axios' ? axios : name === './src/store' ? store : req(name), __dirname: path.dirname(file), process, Buffer, URL, AbortController, setTimeout, clearTimeout, console: { log() {}, warn() {}, error() {} } });
 vm.runInContext(fs.readFileSync(file, 'utf8'), context, { filename: file });
 vm.runInContext('mainWindow = { webContents: testSender };', Object.assign(context, { testSender: sender }));
@@ -78,7 +79,7 @@ const ipc = (name, ...args) => handlers[name]({}, ...args);
   let finishFallback;
   responses=[Error('HTTP 403'),new Promise(resolve=>{finishFallback=resolve;})];
   const lateFallback=ipc('check-app-update');
-  await Promise.resolve();
+  await new Promise(r => setImmediate(r));
   await ipc('save-settings',{app_updates_enabled:false});
   finishFallback({tag_name:'v3.0'});
   assert.equal((await lateFallback).enabled,false,'disabled setting must suppress late fallback results');
@@ -87,7 +88,7 @@ const ipc = (name, ...args) => handlers[name]({}, ...args);
   settings.app_updates_enabled = true;
   const sessionCalls = [];
   electron.session.defaultSession.fetch = async (url, options) => {
-    sessionCalls.push({ url, options });
+    sessionCalls.push({ url, options }); requestedUrls.push(url);
     if (url.startsWith('https://api.github.com/')) {
       return { ok: false, status: 403, text: async () => '{"message":"API rate limit exceeded"}' };
     }
@@ -99,10 +100,22 @@ const ipc = (name, ...args) => handlers[name]({}, ...args);
   assert.equal(sessionCalls[0].options.redirect, 'manual');
   assert.equal(sessionCalls[1].options.redirect, 'follow');
   electron.session.defaultSession.fetch = async (url) => {
+    requestedUrls.push(url);
     if (url.startsWith('https://api.github.com/')) return { ok: false, status: 403, text: async () => '' };
     return { ok: true, status: 200, url: 'https://evil.invalid/releases/tag/v2.1', text: async () => JSON.stringify({ tag_name: 'v2.1' }) };
   };
   assert.equal((await ipc('check-app-update')).release, null, 'session.fetch fallback must reject untrusted final redirect URL');
   delete electron.session.defaultSession.fetch;
-  console.log('PASS update IPC: opt-out, persisted preference, versions, stable releases, fixed GitHub destination, timeout and late-response suppression');
+  // This repository has no mirror or download site: every update check, on both request paths, may only ask
+  // this repository's GitHub API or release page.
+  assert.ok(requestedUrls.length > 20, 'the update check must have issued requests');
+  const foreign = requestedUrls.filter(url => url !== 'https://api.github.com/repos/Akxan/Hongguo_Video_downloader/releases/latest'
+    && url !== 'https://github.com/Akxan/Hongguo_Video_downloader/releases/latest');
+  assert.deepEqual(foreign, [], 'update checks must never contact a mirror, a download site or another repository');
+  const updateModule = require('../src/native/app-update');
+  assert.equal(updateModule.R2_MIRROR_ORIGIN, '', 'no update mirror is configured for this repository');
+  assert.equal(updateModule.R2_LATEST_MANIFEST_URL, '');
+  assert.equal(updateModule.r2ReleaseBaseUrl('10.7.7'), '', 'the installer and portable updater get no mirror base URL');
+  assert.equal(updateModule.DOWNLOAD_PAGE_URL, 'https://github.com/Akxan/Hongguo_Video_downloader/releases/latest');
+  console.log('PASS update IPC: GitHub-only checks (no mirror or download site), opt-out, persisted preference, versions, stable releases, fixed GitHub destination, timeout and late-response suppression');
 })().catch(e=>{console.error(e);process.exitCode=1});

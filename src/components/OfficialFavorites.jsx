@@ -1,4 +1,10 @@
-import { t, useLanguage, getLanguage } from '../i18n';
+import { t, tc as rawTc, matchesDramaQuery as rawMatchesDramaQuery, translateMetric, useLanguage, getLanguage } from '../i18n';
+const tc = v => (typeof rawTc === 'function' ? rawTc(v) : v);
+const matchesDramaQuery = (text, q) => (
+  typeof rawMatchesDramaQuery === 'function'
+    ? rawMatchesDramaQuery(text, q)
+    : String(text || '').toLowerCase().includes(String(q || '').trim().toLowerCase())
+);
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Folder, Play, RefreshCw, X } from './icons';
 import {
@@ -8,13 +14,14 @@ import {
   mergeFolderFavorites,
   sortOfficialFavorites,
 } from './officialFavoritesModel.mjs';
+import { formatRatingText, formatHeatText, formatFavoriteText, formatPlayCountText } from './seriesMetrics.mjs';
 import './AccountManagement.css';
 
 /**
  * 官方「我的 → 收藏」（红果账号云端书架 + 官方收藏夹）。
  * 独立组件，供「收藏与上新」页嵌入；与本机收藏（localLibrary）是两套数据。
  */
-export default function OfficialFavorites({ active = true, onCountChange, onNavigate }) {
+export default function OfficialFavorites({ active = true, onCountChange, onNavigate, onOpenDetail }) {
   useLanguage();
   const [account, setAccount] = useState(null);
   const [favorites, setFavorites] = useState([]);
@@ -60,7 +67,7 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
   }, [favorites, folders]);
   const hasUnfiledFavorites = favorites.some(row => favoriteFolderNames(row).length === 0);
   const visibleFavorites = sortOfficialFavorites(
-    filterOfficialFavorites(favorites, { folder: favoriteFolder, query: favoriteQuery }),
+    filterOfficialFavorites(favorites, { folder: favoriteFolder, query: favoriteQuery, matcher: matchesDramaQuery }),
     sortMode,
   );
   const favoriteGroups = groupFavoriteSeasons(visibleFavorites);
@@ -204,11 +211,11 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
   };
 
   const removeFavorite = async row => {
-    if (window.confirm && !window.confirm(t('确定取消收藏《{0}》吗？', [row.series_title]))) return;
+    if (window.confirm && !window.confirm(t('确定取消收藏《{0}》吗？', [tc(row.series_title)]))) return;
     await runRowAction(
       row,
       () => window.electronAPI.setAccountFavorite?.(row.series_id, false),
-      t('已取消收藏《{0}》', [row.series_title]),
+      t('已取消收藏《{0}》', [tc(row.series_title)]),
     );
   };
 
@@ -227,14 +234,14 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
     const membership = sourceMembership(row);
     if (!membership) return;
     const target = availableFolders.find(folder => String(folder.folder_id) === String(targetFolderId));
-    if (window.confirm && !window.confirm(t('确定将《{0}》移动到“{1}”吗？', [row.series_title, target?.folder_name || '']))) return;
+    if (window.confirm && !window.confirm(t('确定将《{0}》移动到“{1}”吗？', [tc(row.series_title), tc(target?.folder_name || '')]))) return;
     await runRowAction(row, () => window.electronAPI.moveAccountFavorite?.({
       itemId: membership.itemId || row.itemId || row.series_id,
       sourceFolderId: membership.folderId,
       targetFolderId,
       content_type: membership.contentType || row.contentType || 1,
       book_type: membership.bookType || row.bookType || 2,
-    }), t('已将《{0}》移动到“{1}”', [row.series_title, target?.folder_name || '']));
+    }), t('已将《{0}》移动到“{1}”', [tc(row.series_title), tc(target?.folder_name || '')]));
   };
 
   const refresh = async () => {
@@ -275,7 +282,7 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
       setFolderEditor(null);
       if (Array.isArray(result.results) || Array.isArray(result.folders)) applyResult(result);
       else await loadFavorites();
-      setNotice(folderEditor.mode === 'rename' ? t('已重命名收藏夹“{0}”', [name]) : t('已新建收藏夹“{0}”', [name]));
+      setNotice(folderEditor.mode === 'rename' ? t('已重命名收藏夹“{0}”', [tc(name)]) : t('已新建收藏夹“{0}”', [tc(name)]));
     } catch (failure) {
       setError(failure.message || '收藏夹操作失败，请重试');
     } finally {
@@ -285,7 +292,7 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
 
   const deleteSelectedFolder = async () => {
     if (!selectedFolderObj || folderBusy) return;
-    if (window.confirm && !window.confirm(t('确定删除收藏夹“{0}”吗？删除后其中的短剧会移出该收藏夹。', [selectedFolderObj.folder_name]))) return;
+    if (window.confirm && !window.confirm(t('确定删除收藏夹“{0}”吗？删除后其中的短剧会移出该收藏夹。', [tc(selectedFolderObj.folder_name)]))) return;
     setFolderBusy(true);
     setError('');
     setNotice('');
@@ -296,7 +303,7 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
       setFolderEditor(null);
       if (Array.isArray(result.results) || Array.isArray(result.folders)) applyResult(result);
       else await loadFavorites();
-      setNotice(t('已删除收藏夹“{0}”', [selectedFolderObj.folder_name]));
+      setNotice(t('已删除收藏夹“{0}”', [tc(selectedFolderObj.folder_name)]));
     } catch (failure) {
       setError(failure.message || '删除收藏夹失败，请重试');
     } finally {
@@ -314,31 +321,58 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
     ].filter(Boolean));
     const targets = availableFolders.filter(folder => !currentFolderIds.has(String(folder.folder_id)));
     const parsed = row.seasonExplicit ? `第 ${row.season} 季` : '';
-    return <li key={row.series_id} className="official-favorite-item">
-      <button type="button" className="official-favorite-open" disabled={busy || !!busyRow} onClick={() => openFavorite(row)} aria-label={t(`打开收藏的 ${row.series_title}`)}>
-        <span className="account-history-cover">
+    const metricsText = [
+      formatRatingText(row.rating) ? `★ ${translateMetric(formatRatingText(row.rating))}` : '',
+      formatHeatText(row) ? translateMetric(formatHeatText(row)) : '',
+      formatFavoriteText(row.favorite_count) ? translateMetric(formatFavoriteText(row.favorite_count)) : '',
+      formatPlayCountText(row.play_count) ? translateMetric(formatPlayCountText(row.play_count)) : '',
+    ].filter(Boolean).join(' · ');
+    const dateText = row.collectedAt
+      ? new Date(row.collectedAt).toLocaleDateString(getLanguage())
+      : '';
+    return <li key={row.series_id} className="account-drama-card">
+      <button type="button" className="account-drama-card-open" disabled={busy || !!busyRow} onClick={() => openFavorite(row)} aria-label={t(`打开收藏的 ${row.series_title}`)}>
+        <span className="account-drama-card-cover">
           {row.cover && <img src={row.cover} alt="" loading="lazy" onError={event => event.currentTarget.remove()} />}
           <Play size={18} />
         </span>
-        <span className="account-history-copy">
-          <strong>{row.series_title}{parsed ? ` · ${t(parsed)}` : ''}</strong>
-          <small>{folderNames.length ? `${folderNames.join(' / ')} · ` : `${t("书架")} · `}{row.total ? t(`共 ${row.total} 集`) : t('集数未知')}</small>
-          {row.intro && <span className="official-favorite-intro">{row.intro}</span>}
-          <small>{t(row.collectedAt ? new Date(row.collectedAt).toLocaleString(getLanguage(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '收藏时间未知')}</small>
+        <span className="account-drama-card-body">
+          <strong className="account-drama-card-title" title={tc(row.series_title)}>{tc(row.series_title)}{parsed ? ` · ${t(parsed)}` : ''}</strong>
+          <span className="account-drama-card-meta">
+            <span className="account-drama-badge">{row.total ? t('共 {0} 集', [row.total]) : t('集数未知')}</span>
+            <span className="account-drama-date" title={folderNames.length ? folderNames.map(tc).join(' / ') : t('书架')}>
+              {folderNames.length ? folderNames.map(tc).join(' / ') : t('书架')}
+            </span>
+          </span>
+          {(metricsText || row.intro || dateText) && (
+            <span className="account-drama-card-intro" title={tc(row.intro || metricsText || dateText)}>
+              {tc(row.intro || metricsText || dateText)}
+            </span>
+          )}
         </span>
-        <span className="account-history-action"><Play size={14} />{t("打开")}</span>
       </button>
-      <div className="official-favorite-actions">
-        {originFolderId && targets.length > 0 && <label>
-          <Folder size={14} />
-          <span>{t("移动到")}</span>
-          <select className="input-field" value="" disabled={!!busyRow} onChange={event => moveFavorite(row, event.target.value)}>
-            <option value="">{t("选择收藏夹")}</option>
-            {targets.map(folder => <option key={folder.folder_id} value={folder.folder_id}>{folder.folder_name}</option>)}
+      {originFolderId && targets.length > 0 && (
+        <div className="account-drama-card-move">
+          <Folder size={13} />
+          <select className="input-field" aria-label={t("移动到")} value="" disabled={!!busyRow} onChange={event => moveFavorite(row, event.target.value)}>
+            <option value="">{t("移动到收藏夹…")}</option>
+            {targets.map(folder => <option key={folder.folder_id} value={folder.folder_id}>{tc(folder.folder_name)}</option>)}
           </select>
-        </label>}
-        <button type="button" className="btn btn-outline btn-sm official-favorite-remove" disabled={!!busyRow} onClick={() => removeFavorite(row)}>
-          <X size={14} />{t(busyRow === row.series_id ? '处理中…' : '取消收藏')}
+        </div>
+      )}
+      <div className="account-drama-card-actions">
+        <button type="button" className="btn btn-sm account-drama-btn-play" disabled={busy || !!busyRow} onClick={() => openFavorite(row)}>
+          <Play size={13} />{t("播放")}
+        </button>
+        {onOpenDetail && (
+          <button type="button" className="btn btn-outline btn-sm account-drama-btn" disabled={!!busyRow}
+            aria-label={t(`查看《${row.series_title}》详情`)}
+            onClick={() => onOpenDetail({ series_id: row.series_id, series_title: row.series_title, cover: row.cover || '', description: row.intro || '' })}>
+            {t("详情")}
+          </button>
+        )}
+        <button type="button" className="btn btn-outline btn-sm account-drama-btn-danger" disabled={!!busyRow} onClick={() => removeFavorite(row)}>
+          <X size={13} />{t(busyRow === row.series_id ? '处理中…' : '取消收藏')}
         </button>
       </div>
     </li>;
@@ -358,7 +392,7 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
       {availableFolders.length > 0 && <label>{t("收藏夹")}<select className="input-field" value={favoriteFolder} onChange={event => setFavoriteFolder(event.target.value)}>
         <option value="all">{t("全部")}</option>
         {hasUnfiledFavorites && <option value="unfiled">{t("未分类")}</option>}
-        {availableFolders.map(folder => <option key={folder.folder_id} value={`folder:${folder.folder_id}`}>{folder.folder_name}{folder.loaded === false ? t('（待加载）') : ''}</option>)}
+        {availableFolders.map(folder => <option key={folder.folder_id} value={`folder:${folder.folder_id}`}>{tc(folder.folder_name)}{folder.loaded === false ? t('（待加载）') : ''}</option>)}
       </select></label>}
       <label>{t("排序")}<select className="input-field" value={sortMode} onChange={event => setSortMode(event.target.value)}>
         <option value="recent">{t("最近收藏")}</option>
@@ -408,10 +442,10 @@ export default function OfficialFavorites({ active = true, onCountChange, onNavi
         </div>}
         {groupSeasons
           ? <div className="official-favorite-groups">{favoriteGroups.map(group => <section key={group.key} className="official-favorite-group">
-            <h4>{group.title}<span>{t(`${group.items.length} 部`)}</span></h4>
-            <ul className="account-history-list">{group.items.map(renderRow)}</ul>
+            <h4>{tc(group.title)}<span>{t(`${group.items.length} 部`)}</span></h4>
+            <ul className="account-drama-grid">{group.items.map(renderRow)}</ul>
           </section>)}</div>
-          : <ul className="account-history-list">{visibleFavorites.map(renderRow)}</ul>}
+          : <ul className="account-drama-grid">{visibleFavorites.map(renderRow)}</ul>}
       </>}
     {selectedFolderError && !selectedFolderIncomplete && <div className="history-error" role="alert"><span>{t(selectedFolderError)}</span></div>}
     {error && <div className="history-error" role="alert"><span>{t(error)}</span></div>}
